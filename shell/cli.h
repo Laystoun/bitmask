@@ -11,9 +11,18 @@
 
 void crypto_cli(CryptoEntry& crypto_entry) {
     switch(crypto_entry.crypto_values.algorithm) {
-        case CryptoAlgorithms::CHACHA20:
-            crypto_entry.crypto_values.cipher.emplace<ChaCha20>();
+        case CryptoAlgorithms::CHACHA20: {
+            bool use_avx2 = !crypto_entry.crypto_flags.no_simd;
+            if (use_avx2){
+                crypto_entry.crypto_values.cipher = ChaCha20AVX{};
+                break;
+            }
+            else {
+                crypto_entry.crypto_values.cipher = ChaCha20{};
+                break;
+            }
             break;
+        }
         case CryptoAlgorithms::KYZ_CBC:
         case CryptoAlgorithms::KYZ_ECB:
             crypto_entry.crypto_values.cipher.emplace<Kyznechik>();
