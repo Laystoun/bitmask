@@ -33,7 +33,8 @@ void register_crypto_sub(CLI::App& app, CryptoEntry& entry) {
         ->transform(CLI::CheckedTransformer(
             map<string, CryptoAlgorithms>{
                 { "kyz-cbc", CryptoAlgorithms::KYZ_CBC },
-                { "kyz-ecb", CryptoAlgorithms::KYZ_ECB }
+                { "kyz-ecb", CryptoAlgorithms::KYZ_ECB },
+                { "chacha20", CryptoAlgorithms::CHACHA20 }
             }
         ));
 }
