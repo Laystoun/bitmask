@@ -18,6 +18,7 @@
 class Kyznechik;
 
 struct SecureKey {
+    uint8_t enc_key[32];
     uint8_t mac_key[32];
 
     ~SecureKey() {
