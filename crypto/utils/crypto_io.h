@@ -76,6 +76,14 @@ public:
                     memcpy(header.iv, kyz.cbc_prev_block, sizeof(header.iv));
                     break;
                 }
+                case CryptoAlgorithms::CHACHA20: {
+                    memset(header.iv, 0, sizeof header.iv);
+                    randombytes_buf(header.iv, 12);
+                    if (auto* cc_avx = std::get_if<ChaCha20AVX>(&crypto_entry.crypto_values.cipher)) {
+                        cc_avx->init(keys.enc_key, header.iv);
+                    }
+                    break;
+                }
                 default:
                     break;
             }
@@ -93,15 +101,15 @@ public:
     
             unsigned long long file_size = 0;
             unsigned long long processed_bytes = 0;
+            uint32_t chacha_counter = 1;
     
-            if (crypto_entry.crypto_flags.verbose) {
-                file_size = filesystem::file_size(in_path);
-            }
+            if (verbose) file_size = filesystem::file_size(in_path);
+            bool is_stream = crypto_entry.crypto_values.algorithm == CryptoAlgorithms::CHACHA20;
     
             while (in.read(reinterpret_cast<char*>(buffer.data()), buffer.size()) || in.gcount() > 0) {
                 size_t read_bytes = in.gcount();
     
-                if (in.eof()) {
+                if (in.eof() && !is_stream) {
                     buffer.resize(read_bytes);
                     pkcspad(buffer);
                     read_bytes = buffer.size();
@@ -129,6 +137,20 @@ public:
                         Kyznechik& kyz = std::get<Kyznechik>(crypto_entry.crypto_values.cipher);
                         for (size_t i = 0; i < read_bytes; i += 16) {
                             kyz.cbc_encrypt_block(buffer.data() + i);
+                        }
+                        break;
+                    }
+                    case CryptoAlgorithms::CHACHA20: {
+                        auto& c = crypto_entry.crypto_values.cipher;
+                        
+                        if (auto* cc = std::get_if<ChaCha20>(&c)) {
+                            cc->encrypt(keys.enc_key, header.iv, chacha_counter,
+                                        buffer.data(), read_bytes, buffer.data());
+                            chacha_counter += static_cast<uint32_t>(read_bytes+63)/64;
+                        } else if (auto* cc_avx=std::get_if<ChaCha20AVX>(&c)) {
+                            cc_avx->crypto(buffer.data(), static_cast<int>(read_bytes));
+                        } else {
+                            throw std::runtime_error("cipher mismath: file is chacha20");
                         }
                         break;
                     }
@@ -202,6 +224,8 @@ public:
             header_in.close();
         }
 
+        bool is_stream = static_cast<CryptoAlgorithms>(header.algorithm_mode) == CryptoAlgorithms::CHACHA20;
+
         uint8_t salt[16];
         std::memcpy(salt, header.salt, sizeof(salt));
 
@@ -211,9 +235,16 @@ public:
                 std::memcpy(kyz.cbc_prev_block, header.iv, sizeof(header.iv));
                 break;
             }
+            case CryptoAlgorithms::CHACHA20: {
+                if (auto* cc_avx = std::get_if<ChaCha20AVX>(&crypto_entry.crypto_values.cipher)) {
+                    cc_avx->init(keys.enc_key, header.iv);
+                }
+                break;
+            }
             default:
                 break;
         }
+
         // HMAC part
         uint8_t stored_tag[32];
         {
@@ -262,6 +293,7 @@ public:
             vector<std::uint8_t> buffer(256 * 1024 * 1024);
             unsigned long long remaining = ciphertext_size;
             unsigned long long processed_bytes = 0;
+            uint32_t chacha_counter = 1;
     
             while (remaining > 0) {
                 size_t read_bytes = static_cast<size_t>(std::min<unsigned long long>(buffer.size(), remaining));
@@ -292,13 +324,26 @@ public:
                         }
                         break;
                     }
+                    case CryptoAlgorithms::CHACHA20: {
+                        auto& c = crypto_entry.crypto_values.cipher;
+                        if (auto* cc = std::get_if<ChaCha20>(&c))
+                        {
+                            cc->encrypt(keys.enc_key, header.iv, chacha_counter,
+                                        buffer.data(), read_bytes, buffer.data());
+                            chacha_counter += static_cast<uint32_t>((read_bytes + 63) / 64);
+                        } else if (auto* cc_avx = std::get_if<ChaCha20AVX>(&c)) {
+                            cc_avx->crypto(buffer.data(), read_bytes);
+                        } else {
+                            throw std::runtime_error("cipher mismath: file is chacha20");
+                        }
+                    }
                 }
     
                 if (verbose) benchmark.end_crypt_region(read_bytes);
     
                 remaining -= read_bytes;
     
-                if (remaining == 0) {
+                if (remaining == 0 && !is_stream) {
                     buffer.resize(read_bytes);
                     pkcsunpad(buffer);
                     read_bytes = buffer.size();
