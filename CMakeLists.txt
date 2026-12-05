@@ -10,6 +10,7 @@ add_executable(bitmask
     crypto/kyz_cbc.cpp
     crypto/pkcs.cpp
     crypto/SHA256.cpp
+    crypto/chacha20-avx.cpp
     shell/main.cpp
     # The network stack has been temporarily disabled due to
     # the absence of static linking for the npcap network library.
