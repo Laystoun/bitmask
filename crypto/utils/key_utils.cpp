@@ -23,12 +23,10 @@
 using namespace std;
 
 void derive_keys(const uint8_t master_secret[32], CryptoEntry& crypto_entry, SecureKey& out) {
-    if (std::holds_alternative<Kyznechik>(crypto_entry.crypto_values.cipher)) {
-        Kyznechik& kyz = std::get<Kyznechik>(crypto_entry.crypto_values.cipher);
-
-        crypto_kdf_derive_from_key(kyz.master_key, 32, 1, "BITMASK", master_secret);
-        crypto_kdf_derive_from_key(out.mac_key, sizeof(out.mac_key), 2, "BITMASK", master_secret);
-    }
+    crypto_kdf_derive_from_key(out.enc_key, 32, 1, "BITMASK", master_secret);
+    crypto_kdf_derive_from_key(out.mac_key, 32, 1, "BITMASK", master_secret);
+    if (auto* kyz = std::get_if<Kyznechik>(&crypto_entry.crypto_values.cipher))
+        memcpy(kyz->master_key, out.enc_key, 32);
 }
 
 void kyz_fingerprint(Kyznechik& kyz) {
