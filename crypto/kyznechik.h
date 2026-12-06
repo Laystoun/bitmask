@@ -19,7 +19,6 @@
 #include <random>
 #include <emmintrin.h>
 #include <immintrin.h>
-#include <sodium.h>
 
 #ifdef _WIN32
     #include <windows.h>
