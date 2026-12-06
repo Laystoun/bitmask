@@ -142,8 +142,6 @@ void Kyznechik::init() {
     }
 
     expand_keys();
-
-    kyz_fingerprint(*this);
 }
 
 void Kyznechik::L_tranformation_inv(uint8_t *p_inf) {
