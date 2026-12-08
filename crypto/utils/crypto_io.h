@@ -162,9 +162,11 @@ public:
                 crypto_auth_hmacsha256_update(&mac_state, buffer.data(), read_bytes);
     
                 processed_bytes += read_bytes;
+                
                 if (on_progress) {
                     on_progress(processed_bytes);
                 }
+
             }
     
             uint8_t tag[32];
@@ -409,15 +411,9 @@ inline void encrypt_something(CryptoEntry& crypto_entry) {
         array<uint8_t, 32> master_session_secret; 
         fill_session_key(crypto_entry, password, master_session_secret);
         
-        if (std::holds_alternative<Kyznechik>(crypto_entry.crypto_values.cipher)) {
-            Kyznechik& kyz = std::get<Kyznechik>(crypto_entry.crypto_values.cipher);
-
-            for (int i = 0; i < 32; i++) {
-                kyz.master_key[i] = master_session_secret[i];
-            }
-            kyz.init();
-        }
-
+        if (auto* kyz = std::get_if<Kyznechik>(&crypto_entry.crypto_values.cipher))
+            kyz->init();
+        
         std::vector<std::filesystem::path> files;
         unsigned long long total_bytes = 0;
         for (auto& entry : filesystem::recursive_directory_iterator(crypto_entry.crypto_values.in)) {
@@ -425,7 +421,7 @@ inline void encrypt_something(CryptoEntry& crypto_entry) {
             files.push_back(entry.path());
             total_bytes += filesystem::file_size(entry.path());
         }
-
+ 
         unsigned long long processed_before_this_file = 0;
 
         for (auto& path : files) {
@@ -449,11 +445,12 @@ inline void encrypt_something(CryptoEntry& crypto_entry) {
                         progress.set_progress(percent);
                     }
                 );
-
+                /*
                 counter++;
                 if (verbose) {
                     std::cout << counter << ". Encrypted: " << path.string() << "\n";
                 }
+                */
             } catch(std::exception& ex) {
                 skipped.push_back(make_pair(path.string(), ex.what()));
                 continue;
@@ -520,17 +517,11 @@ inline void decrypt_something(CryptoEntry& crypto_entry) {
     if (filesystem::is_directory(crypto_entry.crypto_values.in)) {
         CryptoBenchmark benchmark;
         vector<pair<string, string>> skipped;
-        int counter = 0;
 
         std::array<uint8_t, 32> master_session_secret;
-        if (std::holds_alternative<Kyznechik>(crypto_entry.crypto_values.cipher)) {
-            Kyznechik& kyz = std::get<Kyznechik>(crypto_entry.crypto_values.cipher);
-            fill_session_key(crypto_entry, password, master_session_secret);
-            for(int i = 0; i < 32; i++) {
-                kyz.master_key[i] = master_session_secret[i];
-            }
-            kyz.init();
-        }
+        fill_session_key(crypto_entry, password, master_session_secret);
+        if (auto* kyz = std::get_if<Kyznechik>(&crypto_entry.crypto_values.cipher))
+            kyz->init();
 
         std::vector<std::filesystem::path> files;
         unsigned long long total_bytes = 0;
@@ -568,10 +559,11 @@ inline void decrypt_something(CryptoEntry& crypto_entry) {
                         progress.set_progress(percent);
                     }
                 );
-
+                /*
                 if (verbose) {
                     std::cout << counter << ". Decrypted" << path.string() << "\n";
                 }
+                */
 
             } catch(std::exception& ex) {
                 skipped.push_back(make_pair(path.string(), ex.what()));
