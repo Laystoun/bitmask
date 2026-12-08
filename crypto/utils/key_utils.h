@@ -22,6 +22,7 @@ struct SecureKey {
     uint8_t mac_key[32];
 
     ~SecureKey() {
+        sodium_memzero(enc_key, 32);
         sodium_memzero(mac_key, 32);
     }
 };
