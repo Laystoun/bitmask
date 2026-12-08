@@ -24,7 +24,7 @@ using namespace std;
 
 void derive_keys(const uint8_t master_secret[32], CryptoEntry& crypto_entry, SecureKey& out) {
     crypto_kdf_derive_from_key(out.enc_key, 32, 1, "BITMASK", master_secret);
-    crypto_kdf_derive_from_key(out.mac_key, 32, 1, "BITMASK", master_secret);
+    crypto_kdf_derive_from_key(out.mac_key, 32, 2, "BITMASK", master_secret);
     if (auto* kyz = std::get_if<Kyznechik>(&crypto_entry.crypto_values.cipher))
         memcpy(kyz->master_key, out.enc_key, 32);
 }
@@ -175,13 +175,10 @@ void derive_multifile_keys(const uint8_t master_session_secret[32],
 
     uint8_t file_secret[32];
     crypto_kdf_derive_from_key(file_secret, 32, subkey_id, "FILE_KEY", master_session_secret);
+    derive_keys(file_secret, crypto_entry, keys);
 
-    if (std::holds_alternative<Kyznechik>(crypto_entry.crypto_values.cipher)) {
-        Kyznechik& kyz = std::get<Kyznechik>(crypto_entry.crypto_values.cipher);
-        derive_keys(file_secret, crypto_entry, keys);
-        
-        kyz.expand_keys();
-    }
+    if(auto* kyz = std::get_if<Kyznechik>(&crypto_entry.crypto_values.cipher))
+        kyz->expand_keys();
 
     sodium_memzero(file_secret, 32);
 }
