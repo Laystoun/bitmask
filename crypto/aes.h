@@ -1,3 +1,13 @@
+/*  Copyright (c) 2020-2026 Bitmask developers
+ *  Distributed under the GNU General Public License v2.0,
+ *  see the accompanying file COPYING or
+ *  https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
+ */
+
+// Basic Implementation: https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.197-upd1.pdf
+// AES (Rijndael) designed by J. Daemen and V. Rijmen
+// Advanced Encryption Standard, FIPS 197
+
 #pragma once
 
 #include <cstdint>
@@ -6,7 +16,6 @@
 
 struct AES
 {
-    //uint8_t state[4*4];
     uint8_t round_keys[15][16];
     int rounds;
 
