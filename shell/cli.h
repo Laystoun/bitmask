@@ -27,7 +27,6 @@ void crypto_cli(CryptoEntry& crypto_entry) {
         case CryptoAlgorithms::KYZ_ECB:
             crypto_entry.crypto_values.cipher.emplace<Kyznechik>();
             break;
-
         default:
             break;
     }

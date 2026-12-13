@@ -13,7 +13,8 @@ using std::string;
 enum CryptoAlgorithms {
     KYZ_ECB,
     KYZ_CBC,
-    CHACHA20
+    CHACHA20,
+    AES256_ECB,
 };
 
 struct CryptoFlags {
