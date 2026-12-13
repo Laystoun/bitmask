@@ -6,10 +6,7 @@
 #include <limits>
 #include <stdexcept>
 
-#define ROTL32(x, n) ( \
-    ((x) << (n)) | \
-    ((x) >> (32 - (n))) \
-)
+#define ROTL32(x, n) (((x) << (n)) | ((x) >> (32 - (n))))
 
 #define QUARTER_ROUND(a, b, c, d) do { \
     (a) += (b); (d) ^= (a); (d) = ROTL32((d), 16); \
