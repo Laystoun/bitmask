@@ -61,6 +61,13 @@ const CpuFeatures& cpu_features() {
 }
 
 SimdLevel resolve_simd_level(SimdLevel requested) {
-    const CpuFeatures cpu = cpu_features();
-    
+    const CpuFeatures& cpu = cpu_features();   
+    SimdLevel max_level = SimdLevel::BASE;
+    if(cpu.avx2) {max_level=SimdLevel::AVX2; };
+    if(cpu.avx512f && cpu.avx512vbmi && cpu.gfni) {
+        max_level=SimdLevel::AVX512;
+    }
+    if (requested < max_level)
+        return requested;
+    return max_level;
 }

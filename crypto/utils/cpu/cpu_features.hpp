@@ -11,5 +11,5 @@ struct CpuFeatures {
     bool pclmul = false;
 };
 
-inline const CpuFeatures& cpu_features();
+const CpuFeatures& cpu_features();
 SimdLevel resolve_simd_level(SimdLevel requested);
