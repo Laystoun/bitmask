@@ -4494,7 +4494,6 @@ public:
     void encrypt_block_x8_avx2(uint8_t* p_inf);
     void decrypt_block_x8_base(uint8_t* p_inf);
     void decrypt_block_x8_avx2(uint8_t* p_inf);
-    void decrypt_block(uint8_t* p_inf);
 
     // CBC ENCRYPT MODE
     uint8_t cbc_prev_block[16];
