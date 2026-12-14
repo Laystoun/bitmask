@@ -11,6 +11,8 @@ add_executable(bitmask
     crypto/pkcs.cpp
     crypto/SHA256.cpp
     crypto/chacha20-avx.cpp
+    crypto/kyznechik_avx2.cpp
+    crypto/cpu/cpu_features.cpp
     shell/main.cpp
     # The network stack has been temporarily disabled due to
     # the absence of static linking for the npcap network library.
@@ -20,6 +22,13 @@ add_executable(bitmask
     ]]
     shell/shell.cpp
 )
+
+set_source_files_properties(
+    crypto/kyznechik_avx2.cpp
+    crypto/chacha20-avx.cpp
+    PROPERTIES COMPILE_OPTIONS "-mavx2"
+)
+
 target_compile_options(bitmask PRIVATE
     -O3
 )
@@ -31,9 +40,7 @@ target_compile_definitions(bitmask PRIVATE
 )
 ]]
 
-if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-    target_compile_options(bitmask PRIVATE -mavx2)
-endif()
+
 if(WIN32)
     target_compile_options(bitmask PRIVATE -municode)
     target_link_options(bitmask PRIVATE -municode)
