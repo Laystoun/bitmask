@@ -20,6 +20,8 @@
 #include <emmintrin.h>
 #include <immintrin.h>
 
+#include "utils/cpu/cpu_features.hpp"
+
 #ifdef _WIN32
     #include <windows.h>
 #elif defined(__linux__)
@@ -4494,6 +4496,9 @@ public:
     void encrypt_block_x8_avx2(uint8_t* p_inf);
     void decrypt_block_x8_base(uint8_t* p_inf);
     void decrypt_block_x8_avx2(uint8_t* p_inf);
+
+    void encrypt_blocks(uint8_t* data, size_t len, SimdLevel level);
+    void decrypt_blocks(uint8_t* data, size_t len, SimdLevel level);
 
     // CBC ENCRYPT MODE
     uint8_t cbc_prev_block[16];
