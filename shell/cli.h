@@ -5,6 +5,7 @@
 #include "crypto/chacha20-avx.hpp"
 
 #include "shell.h"
+#include "shell/types.h"
 
 #include <iostream>
 #include <variant>
@@ -12,8 +13,7 @@
 void crypto_cli(CryptoEntry& crypto_entry) {
     switch(crypto_entry.crypto_values.algorithm) {
         case CryptoAlgorithms::CHACHA20: {
-            bool use_avx2 = !crypto_entry.crypto_flags.no_simd;
-            if (use_avx2){
+            if (simd_level_from_flags(crypto_entry.crypto_flags) != SimdLevel::BASE){
                 crypto_entry.crypto_values.cipher = ChaCha20AVX{};
                 break;
             }
