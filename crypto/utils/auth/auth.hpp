@@ -1,0 +1,71 @@
+#include <array>
+#include <cstdint>
+#include <cstring>
+#include <memory.h>
+#include <memory>
+#include <sodium.h>
+#include <cstddef>
+#include <stdexcept>
+
+#include "../../../shell/types.h"
+#include "crypto/utils/key_utils.h"
+#include "sodium/crypto_auth_hmacsha256.h"
+
+#define HMAC_SHA256_TAG_SIZE 32
+
+class Authenticator {
+public:
+    virtual ~Authenticator() = default;
+    virtual void begin(const EncryptFileHeader& header) = 0;
+    virtual void update(const uint8_t* data, size_t len) = 0;
+    virtual void finish(uint8_t* tag_out) = 0;
+    virtual size_t tag_size() const = 0;
+};
+
+class HmacSha256Auth : public Authenticator {
+private:
+    crypto_auth_hmacsha256_state state;
+    std::array<uint8_t, crypto_auth_hmacsha256_KEYBYTES> mac_key;
+    bool init = false;
+public:
+    HmacSha256Auth(const uint8_t* mac_key) {
+        std::memcpy(this->mac_key.data(), mac_key, HMAC_SHA256_TAG_SIZE);
+    }
+    
+    void begin(const EncryptFileHeader& header) override {
+        crypto_auth_hmacsha256_init(&state,
+            this->mac_key.data(), this->mac_key.size());
+
+        crypto_auth_hmacsha256_update(
+            &state,
+            reinterpret_cast<const uint8_t*>(&header),
+            sizeof(header));
+        this->init=true;
+    }
+
+    void update(const uint8_t* data, size_t len) override { 
+        if(!init) { throw std::runtime_error("HmacSha256Auth don't init;"); }
+        crypto_auth_hmacsha256_update(&state,data,len);
+    }
+
+    void finish(uint8_t* tag_out) override {
+        if(!init) { throw std::runtime_error("HmacSha256Auth don't init;"); }
+        
+        crypto_auth_hmacsha256_final(
+            &state,
+            tag_out
+        );
+
+        init=false;
+    }
+
+    size_t tag_size() const override {
+        return crypto_auth_hmacsha256_BYTES;
+    }
+};
+
+std::unique_ptr<Authenticator> make_authenticator(CryptoAlgorithms alg,const SecureKey& keys,const EncryptFileHeader& header) {
+    auto auth = std::make_unique<HmacSha256Auth>(keys.mac_key);
+    auth->begin(header);
+    return auth;
+}
