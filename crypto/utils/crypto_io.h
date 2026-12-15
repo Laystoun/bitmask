@@ -7,6 +7,8 @@
  *  Interaction with the encryption module
  */
 
+#include <memory>
+#include <stdexcept>
 #include <string>
 #include <cassert>
 #include <vector>
@@ -16,8 +18,10 @@
 #include <filesystem>
 #include <cstring>
 
-#include "../../shell/types.h"
 #include "crypto/utils/cpu/cpu_features.hpp"
+#include "crypto/utils/algo_info.hpp"
+#include "crypto/utils/auth/auth.hpp"
+#include "../../shell/types.h"
 #include "shell/log/logs.h"
 #include "../kyznechik.h"
 #include "key_utils.h"
@@ -27,20 +31,7 @@
 #ifndef CRYPTO_IO_H
 #define CRYPTO_IO_H
 
-#define CURRENT_FORMAT_VERSION 1
-
 using namespace std;
-
-#pragma pack(push, 1)
-struct EncryptFileHeader {
-    char magic[7] = { 'B', 'I', 'T', 'M', 'A', 'S', 'K' };
-    uint8_t version = CURRENT_FORMAT_VERSION;
-    uint8_t algorithm_mode;
-    uint8_t salt[16];
-    uint8_t iv[16];
-    uint32_t kdf_iterations;
-};
-#pragma pack(pop)
 
 struct CryptoActions {
 public:
@@ -93,9 +84,9 @@ public:
         
             out.write(reinterpret_cast<char*>(&header), sizeof(header));
         
-            crypto_auth_hmacsha256_state mac_state;
-            crypto_auth_hmacsha256_init(&mac_state, keys.mac_key, crypto_auth_hmacsha256_KEYBYTES);
-            crypto_auth_hmacsha256_update(&mac_state, reinterpret_cast<std::uint8_t*>(&header), sizeof(header));
+            std::unique_ptr<Authenticator> mac_state = make_authenticator(
+                crypto_entry.crypto_values.algorithm,
+                keys, header);
         
             const bool verbose = crypto_entry.crypto_flags.verbose;
             const SimdLevel level = simd_level_from_flags(crypto_entry.crypto_flags);
@@ -107,7 +98,7 @@ public:
             uint32_t chacha_counter = 1;
     
             if (verbose) file_size = filesystem::file_size(in_path);
-            bool is_stream = crypto_entry.crypto_values.algorithm == CryptoAlgorithms::CHACHA20;
+            bool is_stream = algo_info(crypto_entry.crypto_values.algorithm)->is_stream;
     
             while (in.read(reinterpret_cast<char*>(buffer.data()), buffer.size()) || in.gcount() > 0) {
                 size_t read_bytes = in.gcount();
@@ -152,7 +143,7 @@ public:
                 if (crypto_entry.crypto_flags.verbose) benchmark.end_crypt_region(read_bytes);
     
                 out.write(reinterpret_cast<char*>(buffer.data()), read_bytes);
-                crypto_auth_hmacsha256_update(&mac_state, buffer.data(), read_bytes);
+                mac_state->update(buffer.data(), read_bytes);
     
                 processed_bytes += read_bytes;
                 
@@ -161,9 +152,16 @@ public:
                 }
 
             }
-    
-            uint8_t tag[32];
-            crypto_auth_hmacsha256_final(&mac_state, tag);
+            const AlgoInfo* a_info = algo_info(crypto_entry.crypto_values.algorithm);
+
+            if (a_info == nullptr) {
+                throw std::runtime_error("undefined algorithm");
+            }
+            
+            const size_t tag_size = a_info->tag_size;
+            
+            uint8_t tag[tag_size];
+            mac_state->finish(tag);
             out.write(reinterpret_cast<char*>(tag), sizeof(tag));
     
             out.close();
@@ -219,7 +217,7 @@ public:
             header_in.close();
         }
 
-        bool is_stream = static_cast<CryptoAlgorithms>(header.algorithm_mode) == CryptoAlgorithms::CHACHA20;
+        bool is_stream = algo_info(crypto_entry.crypto_values.algorithm)->is_stream;
 
         uint8_t salt[16];
         std::memcpy(salt, header.salt, sizeof(salt));
@@ -240,6 +238,12 @@ public:
                 break;
         }
 
+        const AlgoInfo* a_info = algo_info(crypto_entry.crypto_values.algorithm);
+        if (a_info == nullptr) {
+            throw std::runtime_error("undefined algorithm");
+        }
+        
+        size_t tag_size = a_info->tag_size;
         // HMAC part
         uint8_t stored_tag[32];
         {
@@ -249,9 +253,11 @@ public:
         }
 
         {
-            crypto_auth_hmacsha256_state mac_state;
-            crypto_auth_hmacsha256_init(&mac_state, keys.mac_key, crypto_auth_hmacsha256_KEYBYTES);
-            crypto_auth_hmacsha256_update(&mac_state, reinterpret_cast<std::uint8_t*>(&header), sizeof(header));
+            std::unique_ptr<Authenticator> mac_state = make_authenticator(
+                crypto_entry.crypto_values.algorithm,
+                keys,
+                header
+            );
 
             ifstream verify_in(in_path, ios::binary);
             verify_in.seekg(sizeof(header));
@@ -262,16 +268,18 @@ public:
             while (remaining > 0) {
                 size_t chunk = static_cast<size_t>(std::min<unsigned long long>(vbuf.size(), remaining));
                 verify_in.read(reinterpret_cast<char*>(vbuf.data()), chunk);
-                crypto_auth_hmacsha256_update(&mac_state, vbuf.data(), chunk);
+                mac_state->update(
+                    vbuf.data(),
+                    chunk
+                );
                 remaining -= chunk;
             }
 
             uint8_t computed_tag[32];
-            crypto_auth_hmacsha256_final(&mac_state, computed_tag);
+            mac_state->finish(computed_tag);
 
-            if (sodium_memcmp(computed_tag, stored_tag, 32) != 0) {
+            if (sodium_memcmp(computed_tag, stored_tag, tag_size) != 0) {
                 throw std::runtime_error("MAC verification failed: wrong password/key or corrupted file.");
-                
             }
         }
 
