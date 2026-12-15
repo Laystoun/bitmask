@@ -161,3 +161,33 @@ void Kyznechik::decrypt_block_single(uint8_t *blk) {
             blk[j] ^= rkey[j];
     }
 }
+
+void Kyznechik::encrypt_blocks(uint8_t* data, size_t len, SimdLevel level) {
+    void (Kyznechik::*fn)(uint8_t*);
+    switch(level) {
+        case SimdLevel::BASE:   fn=&Kyznechik::encrypt_block_x8_base; break;
+        case SimdLevel::AVX2:   fn=&Kyznechik::encrypt_block_x8_avx2; break;
+        case SimdLevel::AVX512: fn=&Kyznechik::encrypt_block_x8_avx2; break;
+        default: throw std::runtime_error("error detecting AVX2 components [Kyznechik::encrypt_blocks]");
+    }
+    size_t full = len - len % 128;
+    #pragma omp parallel for
+    for(size_t i=0; i < full; i += 128) {
+        (this->*fn)(data + i);
+    }
+}
+
+void Kyznechik::decrypt_blocks(uint8_t* data, size_t len, SimdLevel level) {
+    void (Kyznechik::*fn)(uint8_t*);
+    switch(level) {
+        case SimdLevel::BASE:   fn=&Kyznechik::decrypt_block_x8_base; break;
+        case SimdLevel::AVX2:   fn=&Kyznechik::decrypt_block_x8_avx2; break;
+        case SimdLevel::AVX512: fn=&Kyznechik::decrypt_block_x8_avx2; break;
+        default: throw std::runtime_error("error detecting AVX2 components [Kyznechik::encrypt_blocks]");
+    }
+    size_t full = len-len % 128;
+    #pragma omp parallel for
+    for(size_t i=0; i < full; i+=128) {
+        (this->*fn)(data+i);
+    }
+}
