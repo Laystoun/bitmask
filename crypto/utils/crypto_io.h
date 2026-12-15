@@ -13,13 +13,16 @@
 #include <fstream>
 #include <sodium.h>
 #include <functional>
+#include <filesystem>
+#include <cstring>
 
-#include "kyznechik.h"
-#include "pkcs.h"
 #include "../../shell/types.h"
+#include "crypto/utils/cpu/cpu_features.hpp"
 #include "shell/log/logs.h"
+#include "../kyznechik.h"
 #include "key_utils.h"
 #include "ux_render.h"
+#include "../pkcs.h"
 
 #ifndef CRYPTO_IO_H
 #define CRYPTO_IO_H
@@ -95,7 +98,7 @@ public:
             crypto_auth_hmacsha256_update(&mac_state, reinterpret_cast<std::uint8_t*>(&header), sizeof(header));
         
             const bool verbose = crypto_entry.crypto_flags.verbose;
-            const bool use_avx2 = !crypto_entry.crypto_flags.no_simd;
+            const SimdLevel level = simd_level_from_flags(crypto_entry.crypto_flags);
     
             vector<std::uint8_t> buffer(128 * 1024 * 1024);
     
@@ -120,17 +123,7 @@ public:
                 switch (crypto_entry.crypto_values.algorithm) {
                     case CryptoAlgorithms::KYZ_ECB: {
                         Kyznechik& kyz = std::get<Kyznechik>(crypto_entry.crypto_values.cipher);
-                        if (use_avx2) {
-                            #pragma omp parallel for
-                            for (size_t i = 0; i < read_bytes; i += 128) {
-                                kyz.encrypt_block_x8_avx2(buffer.data() + i);
-                            }
-                        } else {
-                            #pragma omp parallel for
-                            for (size_t i = 0; i < read_bytes; i += 128) {
-                                kyz.encrypt_block_x8_base(buffer.data() + i);
-                            }
-                        }
+                        kyz.encrypt_blocks(buffer.data(), read_bytes, level);
                         break;
                     }
                     case CryptoAlgorithms::KYZ_CBC: {
@@ -290,7 +283,7 @@ public:
             if (!out) throw std::runtime_error("'out' file open error.");
     
             const bool verbose = crypto_entry.crypto_flags.verbose;
-            const bool use_avx2 = !crypto_entry.crypto_flags.no_simd;
+            const SimdLevel level = simd_level_from_flags(crypto_entry.crypto_flags);
     
             vector<std::uint8_t> buffer(256 * 1024 * 1024);
             unsigned long long remaining = ciphertext_size;
@@ -306,17 +299,7 @@ public:
                 switch (static_cast<CryptoAlgorithms>(header.algorithm_mode)) {
                     case CryptoAlgorithms::KYZ_ECB: {
                         Kyznechik& kyz = std::get<Kyznechik>(crypto_entry.crypto_values.cipher);
-                        if (use_avx2) {
-                            #pragma omp parallel for
-                            for (size_t i = 0; i < read_bytes; i += 128) {
-                                kyz.decrypt_block_x8_avx2(buffer.data() + i);
-                            }
-                        } else {
-                            #pragma omp parallel for
-                            for (size_t i = 0; i < read_bytes; i += 128) {
-                                kyz.decrypt_block_x8_base(buffer.data() + i);
-                            }
-                        }
+                        kyz.decrypt_blocks(buffer.data(), read_bytes, level);
                         break;
                     }
                     case CryptoAlgorithms::KYZ_CBC: {
