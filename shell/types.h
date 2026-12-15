@@ -7,6 +7,7 @@
 #include "crypto/kyznechik.h"
 #include "crypto/chacha20.hpp"
 #include "crypto/chacha20-avx.hpp"
+#include "crypto/utils/cpu/cpu_features.hpp"
 
 using std::string;
 
@@ -61,3 +62,8 @@ struct NetworkEntry {
     NetworkStartType network_start_type {};
     NetworkFlags network_flags {};
 };
+
+inline SimdLevel simd_level_from_flags(const CryptoFlags& flags) {
+    if(flags.no_simd) { return SimdLevel::BASE; };
+    return resolve_simd_level(SimdLevel::AVX512);
+}
