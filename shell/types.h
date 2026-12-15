@@ -11,6 +11,19 @@
 
 using std::string;
 
+#define CURRENT_FORMAT_VERSION 1
+
+#pragma pack(push, 1)
+struct EncryptFileHeader {
+    char magic[7] = { 'B', 'I', 'T', 'M', 'A', 'S', 'K' };
+    uint8_t version = CURRENT_FORMAT_VERSION;
+    uint8_t algorithm_mode;
+    uint8_t salt[16];
+    uint8_t iv[16];
+    uint32_t kdf_iterations;
+};
+#pragma pack(pop)
+
 enum CryptoAlgorithms {
     KYZ_ECB,
     KYZ_CBC,
