@@ -1,7 +1,6 @@
 #pragma once
 
-#include "bignum.h"
-#include "bitmath.h"
+#include "utils/bignum.h"
 
 #include <cstdint>
 #include <cstring>
