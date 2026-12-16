@@ -158,11 +158,11 @@ public:
                 throw std::runtime_error("undefined algorithm");
             }
             
-            const size_t tag_size = a_info->tag_size;
+            const size_t tag_size = mac_state->tag_size();
             
-            uint8_t tag[tag_size];
-            mac_state->finish(tag);
-            out.write(reinterpret_cast<char*>(tag), sizeof(tag));
+            std::vector<uint8_t> tag(tag_size);
+            mac_state->finish(tag.data());
+            out.write(reinterpret_cast<char*>(tag.data()), sizeof(tag));
     
             out.close();
             in.close();
@@ -208,7 +208,6 @@ public:
         if (total_file_size < sizeof(EncryptFileHeader) + 32) throw std::runtime_error("file too small / corrupted.");
 
         unsigned long long ciphertext_size = total_file_size - sizeof(EncryptFileHeader) - 32;
-
         EncryptFileHeader header;
         {
             ifstream header_in(in_path, ios::binary);
@@ -216,6 +215,12 @@ public:
             header_in.read(reinterpret_cast<char*>(&header), sizeof(header));
             header_in.close();
         }
+
+        auto mac_state = make_authenticator(
+            crypto_entry.crypto_values.algorithm,
+            keys,
+            header
+        );
 
         bool is_stream = algo_info(crypto_entry.crypto_values.algorithm)->is_stream;
 
@@ -237,13 +242,7 @@ public:
             default:
                 break;
         }
-
-        const AlgoInfo* a_info = algo_info(crypto_entry.crypto_values.algorithm);
-        if (a_info == nullptr) {
-            throw std::runtime_error("undefined algorithm");
-        }
         
-        size_t tag_size = a_info->tag_size;
         // HMAC part
         uint8_t stored_tag[32];
         {
@@ -253,12 +252,6 @@ public:
         }
 
         {
-            std::unique_ptr<Authenticator> mac_state = make_authenticator(
-                crypto_entry.crypto_values.algorithm,
-                keys,
-                header
-            );
-
             ifstream verify_in(in_path, ios::binary);
             verify_in.seekg(sizeof(header));
 
@@ -278,7 +271,7 @@ public:
             uint8_t computed_tag[32];
             mac_state->finish(computed_tag);
 
-            if (sodium_memcmp(computed_tag, stored_tag, tag_size) != 0) {
+            if (sodium_memcmp(computed_tag, stored_tag, mac_state->tag_size()) != 0) {
                 throw std::runtime_error("MAC verification failed: wrong password/key or corrupted file.");
             }
         }
