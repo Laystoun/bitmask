@@ -29,6 +29,8 @@ enum CryptoAlgorithms {
     KYZ_CBC,
     CHACHA20,
     AES256_ECB,
+
+    COUNT
 };
 
 struct CryptoFlags {
