@@ -162,7 +162,7 @@ public:
             
             std::vector<uint8_t> tag(tag_size);
             mac_state->finish(tag.data());
-            out.write(reinterpret_cast<char*>(tag.data()), sizeof(tag));
+            out.write(reinterpret_cast<char*>(tag.data()), tag_size);
     
             out.close();
             in.close();
@@ -205,9 +205,7 @@ public:
         work_path += ".tmp";
 
         unsigned long long total_file_size = std::filesystem::file_size(in_path);
-        if (total_file_size < sizeof(EncryptFileHeader) + 32) throw std::runtime_error("file too small / corrupted.");
 
-        unsigned long long ciphertext_size = total_file_size - sizeof(EncryptFileHeader) - 32;
         EncryptFileHeader header;
         {
             ifstream header_in(in_path, ios::binary);
@@ -221,6 +219,11 @@ public:
             keys,
             header
         );
+
+        if (total_file_size < sizeof(EncryptFileHeader) + mac_state->tag_size())
+            throw std::runtime_error("file too small / corrupted.");
+
+        unsigned long long ciphertext_size = total_file_size - sizeof(EncryptFileHeader) - mac_state->tag_size();
 
         bool is_stream = algo_info(crypto_entry.crypto_values.algorithm)->is_stream;
 
