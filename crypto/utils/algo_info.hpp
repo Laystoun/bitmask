@@ -1,8 +1,14 @@
+#pragma once
+
 #include <cstdint>
 #include <cstddef>
 #include "../../shell/types.h"
 
+inline constexpr size_t MAX_TAG_SIZE = 32;
+
 struct AlgoInfo {
+  const char* name;
+    
   bool is_aead;
   bool is_stream;
   size_t tag_size;
@@ -13,25 +19,19 @@ inline const AlgoInfo* algo_info(uint8_t mode) {
     switch (mode) {
         case CryptoAlgorithms::KYZ_ECB: {
             static const AlgoInfo info = {
-                0, 0, 32, 0
+                "kyz-ecb", 0, 0, 32, 0
             };
             return &info;
         }
         case CryptoAlgorithms::KYZ_CBC: {
             static const AlgoInfo info = {
-                0, 0, 32, 16
+                "kyz-cbc", 0, 0, 32, 16
             };
             return &info;
         }
         case CryptoAlgorithms::CHACHA20: {
             static const AlgoInfo info = {
-                1, 1, 16, 96
-            };
-            return &info;
-        }
-        case CryptoAlgorithms::AES256_ECB: {
-            static const AlgoInfo info = {
-                0, 0, 32, 0
+                "chacha20", 0, 1, 16, 12
             };
             return &info;
         }
