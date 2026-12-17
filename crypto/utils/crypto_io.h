@@ -7,6 +7,8 @@
  *  Interaction with the encryption module
  */
 
+#include <array>
+#include <ios>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -33,6 +35,17 @@
 
 using namespace std;
 
+inline void block_x16_symmetry(CryptoAlgorithms alg, unsigned long long ciphertext_size) {
+    if (
+        alg == CryptoAlgorithms::KYZ_CBC || alg == CryptoAlgorithms::KYZ_ECB ||
+        alg == CryptoAlgorithms::AES256_ECB
+    ) {
+        if(ciphertext_size % 16 != 0) {
+            throw std::runtime_error("file size not symmetry (size % 16 != 0);");
+        }
+    }
+};
+
 struct CryptoActions {
 public:
     using ProgressDisplay = std::function<void(unsigned long long processed_bytes)>;
@@ -51,6 +64,10 @@ public:
                     
         std::filesystem::path work_path = final_path;
         work_path += ".tmp";
+        const AlgoInfo* info = algo_info(crypto_entry.crypto_values.algorithm);
+        if (!info) {
+            throw std::runtime_error("unknown algorithm");
+        }
         try {
             ifstream in(in_path, ios::binary);
             if (!in) throw std::runtime_error("'in' file not found.");
@@ -98,7 +115,7 @@ public:
             uint32_t chacha_counter = 1;
     
             if (verbose) file_size = filesystem::file_size(in_path);
-            bool is_stream = algo_info(crypto_entry.crypto_values.algorithm)->is_stream;
+            bool is_stream = info->is_stream;
     
             while (in.read(reinterpret_cast<char*>(buffer.data()), buffer.size()) || in.gcount() > 0) {
                 size_t read_bytes = in.gcount();
@@ -152,12 +169,6 @@ public:
                 }
 
             }
-            const AlgoInfo* a_info = algo_info(crypto_entry.crypto_values.algorithm);
-
-            if (a_info == nullptr) {
-                throw std::runtime_error("undefined algorithm");
-            }
-            
             const size_t tag_size = mac_state->tag_size();
             
             std::vector<uint8_t> tag(tag_size);
@@ -205,14 +216,21 @@ public:
         work_path += ".tmp";
 
         unsigned long long total_file_size = std::filesystem::file_size(in_path);
+        const AlgoInfo* info = algo_info(crypto_entry.crypto_values.algorithm);
+        if(!info) throw std::runtime_error("unknown algorithm");
 
         EncryptFileHeader header;
         {
             ifstream header_in(in_path, ios::binary);
             if (!header_in) throw std::runtime_error("'header_in' file not found.");
             header_in.read(reinterpret_cast<char*>(&header), sizeof(header));
+            if(header_in.gcount() != static_cast<std::streamsize>(sizeof(header)))
+                throw std::runtime_error("file to small / corrupted");
             header_in.close();
         }
+
+        if(header.algorithm_mode != static_cast<uint8_t>(crypto_entry.crypto_values.algorithm))
+            throw std::runtime_error("--mode mismath");
 
         auto mac_state = make_authenticator(
             crypto_entry.crypto_values.algorithm,
@@ -220,12 +238,18 @@ public:
             header
         );
 
-        if (total_file_size < sizeof(EncryptFileHeader) + mac_state->tag_size())
+        const size_t tag_size = mac_state->tag_size();
+
+        if (total_file_size < sizeof(EncryptFileHeader) + tag_size)
             throw std::runtime_error("file too small / corrupted.");
 
-        unsigned long long ciphertext_size = total_file_size - sizeof(EncryptFileHeader) - mac_state->tag_size();
+        unsigned long long ciphertext_size = 
+            total_file_size - sizeof(EncryptFileHeader) - tag_size;
 
-        bool is_stream = algo_info(crypto_entry.crypto_values.algorithm)->is_stream;
+        block_x16_symmetry(crypto_entry.crypto_values.algorithm,
+            ciphertext_size);
+
+        bool is_stream = info->is_stream;
 
         uint8_t salt[16];
         std::memcpy(salt, header.salt, sizeof(salt));
@@ -247,11 +271,11 @@ public:
         }
         
         // HMAC part
-        uint8_t stored_tag[32];
+        std::array<uint8_t, MAX_TAG_SIZE> stored_tag;
         {
             ifstream tag_in(in_path, ios::binary);
             tag_in.seekg(static_cast<std::streamoff>(sizeof(header) + ciphertext_size));
-            tag_in.read(reinterpret_cast<char*>(stored_tag), sizeof(stored_tag));
+            tag_in.read(reinterpret_cast<char*>(stored_tag.data()), sizeof(stored_tag));
         }
 
         {
@@ -274,7 +298,7 @@ public:
             uint8_t computed_tag[32];
             mac_state->finish(computed_tag);
 
-            if (sodium_memcmp(computed_tag, stored_tag, mac_state->tag_size()) != 0) {
+            if (sodium_memcmp(computed_tag, stored_tag.data(), mac_state->tag_size()) != 0) {
                 throw std::runtime_error("MAC verification failed: wrong password/key or corrupted file.");
             }
         }
