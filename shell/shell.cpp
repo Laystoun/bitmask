@@ -1,4 +1,7 @@
 #include "shell.h"
+#include "crypto/utils/algo_info.hpp"
+#include "shell/types.h"
+#include <array>
 
 using std::map;
 
@@ -27,16 +30,21 @@ void register_crypto_sub(CLI::App& app, CryptoEntry& entry) {
     app.add_option("--output, --out", entry.crypto_values.out, "output file");
     
     app.add_option("--iterations, --iter, --it", entry.crypto_values.kdf_iterations, "iterations cout for pbkdf2 default: 500.000");
+
+    std::map<string, CryptoAlgorithms> modes;
+    std::string desc = "cipher modes: ";
+    for(size_t i=CryptoAlgorithms::COUNT - 1; i-- > 0;) {
+        CryptoAlgorithms alg = static_cast<CryptoAlgorithms>(i);
+        const AlgoInfo* info = algo_info(alg);
+        if(!info) continue;
+
+        desc += (info->name);
+        modes.emplace(info->name, alg);
+    }
     
-    app.add_option("--mode", entry.crypto_values.algorithm, "cipher mode: kyz-cbc, kyz-ecb, aes256-gcm.")
+    app.add_option("--mode", entry.crypto_values.algorithm, desc)
         ->required()
-        ->transform(CLI::CheckedTransformer(
-            map<string, CryptoAlgorithms>{
-                { "kyz-cbc", CryptoAlgorithms::KYZ_CBC },
-                { "kyz-ecb", CryptoAlgorithms::KYZ_ECB },
-                { "chacha20", CryptoAlgorithms::CHACHA20 }
-            }
-        ));
+        ->transform(CLI::CheckedTransformer(modes));
 }
 
 void register_network_sub(CLI::App& app, NetworkEntry& entry) {
