@@ -4,4 +4,7 @@ cmake/
 build/
 attack/remove.py
 Include/ninja.exe
+hardware
+network
+attack
 .clangd
