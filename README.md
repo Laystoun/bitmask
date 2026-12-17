@@ -40,7 +40,6 @@ bitmask/
 │
 ├── Include/
 │   ├── sodium/              # libsodium headers and library
-│   └── npcap/               # bundled Npcap dependencies
 │
 ├── crypto/
 │   ├── utils/
