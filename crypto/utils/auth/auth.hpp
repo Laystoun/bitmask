@@ -1,3 +1,5 @@
+#pragma once
+
 #include <array>
 #include <cstdint>
 #include <cstring>
@@ -10,8 +12,7 @@
 #include "../../../shell/types.h"
 #include "crypto/utils/key_utils.h"
 #include "sodium/crypto_auth_hmacsha256.h"
-
-#define HMAC_SHA256_TAG_SIZE 32
+#include "sodium/utils.h"
 
 class Authenticator {
 public:
@@ -29,7 +30,7 @@ private:
     bool init = false;
 public:
     HmacSha256Auth(const uint8_t* mac_key) {
-        std::memcpy(this->mac_key.data(), mac_key, HMAC_SHA256_TAG_SIZE);
+        std::memcpy(this->mac_key.data(), mac_key, this->mac_key.size());
     }
     
     void begin(const EncryptFileHeader& header) override {
@@ -62,9 +63,14 @@ public:
     size_t tag_size() const override {
         return crypto_auth_hmacsha256_BYTES;
     }
+
+    ~HmacSha256Auth() {
+        sodium_memzero(mac_key.data(), mac_key.size());
+        sodium_memzero(&state, sizeof(state));
+    }
 };
 
-std::unique_ptr<Authenticator> make_authenticator(CryptoAlgorithms alg,const SecureKey& keys,const EncryptFileHeader& header) {
+inline std::unique_ptr<Authenticator> make_authenticator(CryptoAlgorithms alg,const SecureKey& keys,const EncryptFileHeader& header) {
     auto auth = std::make_unique<HmacSha256Auth>(keys.mac_key);
     auth->begin(header);
     return auth;
