@@ -19,15 +19,20 @@ const std::vector<uint32_t> _zero {0};
 const std::vector<uint32_t> _p {0xFFFFFFFB, 0xFFFFFFFF,
                                 0xFFFFFFFF, 0xFFFFFFFF, 0x3};
 
+inline constexpr size_t POLY1305_BLOCK_SIZE = 16;
+
 /*Poly1305 authentication based implementation*/
 struct Poly1305 {
+    uint8_t buff[16];
+    size_t buf_len;
+    
     uint8_t r[16];
     uint8_t s[16];
     BigNum s_num, r_num, h, p;
 
     BigNum from_le_bytes(const uint8_t* b, size_t len) {
         std::vector<uint32_t> v ((len+3)/4, 0);
-        for(int i = 0; i < len; i++) {
+        for(size_t i = 0; i < len; i++) {
             v[i / 4] |= (uint32_t)b[i] << (8 * (i % 4));
         }
         return v;
@@ -51,6 +56,7 @@ struct Poly1305 {
         
         this->h=BigNum{_zero};
         this->p=BigNum{_p};
+        this->buf_len=0;
     }
 
     void proccess_block(const uint8_t* block, size_t len) {
@@ -72,5 +78,37 @@ struct Poly1305 {
         }
         this->h = this->h + s_num;
         this->to_le_bytes(this->h, tag, 16);
+    }
+
+    void update(const uint8_t* data, size_t len) {
+        if(this->buf_len > 0) {
+            size_t take = MIN((POLY1305_BLOCK_SIZE - buf_len), len);
+            std::memcpy(buff + this->buf_len, data, take);
+            buf_len += take;
+            data += take;
+            len  -= take;
+            if(buf_len==POLY1305_BLOCK_SIZE) {
+                proccess_block(buff, POLY1305_BLOCK_SIZE);
+                buf_len = 0;
+            }
+        }
+        while(len >= 16) {
+            proccess_block(data, POLY1305_BLOCK_SIZE);
+            data += POLY1305_BLOCK_SIZE;
+            len  -= POLY1305_BLOCK_SIZE;
+        }
+        if(len > 0) {
+            std::memcpy(buff, data, len);
+            buf_len = len;
+        }
+    }
+
+    void finish(uint8_t* tag) {
+        if (buf_len > 0) {
+            proccess_block(buff, buf_len);
+            buf_len = 0;
+        }
+        this->h = h + s_num;
+        to_le_bytes(this->h, tag, 16);
     }
 };
