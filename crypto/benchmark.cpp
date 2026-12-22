@@ -19,6 +19,7 @@
 #include <chrono>
 #include <vector>
 #include <cstdint>
+#include <omp.h>
 
 #include "kyznechik.h"
 #include "chacha20.hpp"       // <-- базовый ChaCha20 (struct ChaCha20)
@@ -141,7 +142,7 @@ static void bench_chacha20_avx2() {
     volatile uint8_t sink = v[0]; (void)sink;
 }
 
-static void bench_aes_avx512_3072() {
+static void bench_aes_avx512x6r() {
     std::cout << "\n=== AES AVX512 EXTREME MODE <16 BLOCKS> ===\n";
     uint8_t key[32];
     for(size_t i = 0; i < 32; i++) {
@@ -149,13 +150,13 @@ static void bench_aes_avx512_3072() {
     }
     AES aes {key, 32};
 
-    constexpr const size_t buff_size = 1024*1024*1024;
+    constexpr const size_t buff_size = 24*1024;
     constexpr const size_t blocks_size = buff_size / 16;
     std::vector<uint8_t> buff(buff_size); //1gb
     
     for(int x = 0; x < 10; x++) {
         auto start = std::chrono::steady_clock::now();
-        aes.encrypt_blocks_avx3072(buff.data(), buff.data(), blocks_size);
+        aes.encrypt_blocks_avx512x6r(buff.data(), buff.data(), blocks_size);
         auto end = std::chrono::steady_clock::now();
         double seconds = std::chrono::duration<double>(end-start).count();
         double gb_s = buff.size() / 1e9 / seconds;
@@ -166,13 +167,41 @@ static void bench_aes_avx512_3072() {
     }
 }
 
+static void bench_aes_cache_mt() {
+    std::cout << "\nAVX512 EXTREME OPTIMISATION\n";
+    uint8_t key[32];
+    for (size_t i = 0; i < 32; i++) key[i] = (uint8_t)i;
+    AES aes {key, 32};
+
+    const int threads = omp_get_max_threads();
+    std::vector<std::vector<uint8_t>> buffs(threads, std::vector<uint8_t>(24 * 1024));
+    constexpr int iters = 100000;  // на каждый поток
+
+    double best = 0;
+    for (int x = 0; x < 10; x++) {
+        auto start = std::chrono::steady_clock::now();
+        #pragma omp parallel num_threads(threads)
+        {
+            auto& buff = buffs[omp_get_thread_num()];
+            for (int i = 0; i < iters; i++)
+                aes.encrypt_blocks_avx512x6r(buff.data(), buff.data(), buff.size() / 16);
+        }
+        auto end = std::chrono::steady_clock::now();
+        double s = std::chrono::duration<double>(end - start).count();
+        best = std::max(best, 24.0 * 1024 * iters * threads / 1e9 / s);
+    }
+    std::cout << "in cache, " << threads << " threads: " << best
+              << " GB/s (" << int(buffs[0][0]) << ")\n";
+}
+
 int main() {
     if (sodium_init() < 0) {
         std::cerr << "sodium_init() failed\n";
         return 1;
     }
 
-    bench_aes_avx512_3072();
+    bench_aes_cache_mt();
+    //bench_aes_avx512x6r();
     bench_chacha20_base();
     bench_chacha20_avx2();
     bench_kyznechik_avx2();
