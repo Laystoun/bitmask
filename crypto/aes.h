@@ -176,5 +176,6 @@ struct AES
     }
 
     void encrypt_blocks_avx512(const uint8_t* in, uint8_t* out, size_t n) const;
+    void encrypt_blocks_avx3072(const uint8_t* in, uint8_t* out, size_t n) const;
     void encrypt_block(const uint8_t in[16], uint8_t out[16]) const;
 };
