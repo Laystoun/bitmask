@@ -23,6 +23,7 @@
 #include "kyznechik.h"
 #include "chacha20.hpp"       // <-- базовый ChaCha20 (struct ChaCha20)
 #include "chacha20-avx.hpp"   // <-- ChaCha20AVX
+#include "aes.h"
 #include "sodium.h"
 
 // ---------------------------------------------------------------
@@ -140,15 +141,41 @@ static void bench_chacha20_avx2() {
     volatile uint8_t sink = v[0]; (void)sink;
 }
 
+static void bench_aes_avx512_2048() {
+    std::cout << "\n=== AES AVX512 EXTREME MODE <16 BLOCKS> ===\n";
+    uint8_t key[32];
+    for(size_t i = 0; i < 32; i++) {
+        key[i] = (uint8_t)i;
+    }
+    AES aes {key, 32};
+
+    constexpr const size_t buff_size = 1024*1024*1024;
+    constexpr const size_t blocks_size = buff_size / 16;
+    std::vector<uint8_t> buff(buff_size); //1gb
+    
+    for(int x = 0; x < 10; x++) {
+        auto start = std::chrono::steady_clock::now();
+        aes.encrypt_blocks_avx2048(buff.data(), buff.data(), blocks_size);
+        auto end = std::chrono::steady_clock::now();
+        double seconds = std::chrono::duration<double>(end-start).count();
+        double gb_s = buff.size() / 1e9 / seconds;
+        double mb_s = buff.size() / 1e6 / seconds;
+        std::cout << x << " | Time: " << seconds
+                  << " s | " << mb_s << " MB/s ("
+                  << gb_s << " GB/s)\n";
+    }
+}
+
 int main() {
     if (sodium_init() < 0) {
         std::cerr << "sodium_init() failed\n";
         return 1;
     }
 
-    bench_kyznechik_avx2();
+    bench_aes_avx512_2048();
     bench_chacha20_base();
     bench_chacha20_avx2();
+    bench_kyznechik_avx2();
 
     return 0;
 }
