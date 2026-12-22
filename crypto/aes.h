@@ -178,6 +178,6 @@ struct AES
     /*avx512*/
     void encrypt_blocks_avx512x6r(const uint8_t* in, uint8_t* out, size_t n) const;
     /*avx2*/
-    void encrypt_blocks_avx256(const uint8_t* in, uint8_t* out, size_t n) const;
+    void encrypt_blocks_avx256x8r(const uint8_t* in, uint8_t* out, size_t n) const;
     void encrypt_block(const uint8_t in[16], uint8_t out[16]) const;
 };
