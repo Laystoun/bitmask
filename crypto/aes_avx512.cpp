@@ -39,7 +39,7 @@ void AES::encrypt_blocks_avx512(const uint8_t* in, uint8_t* out, size_t n) const
     }
 }
 
-void AES::encrypt_blocks_avx2048(const uint8_t* in, uint8_t* out, size_t n) const {
+void AES::encrypt_blocks_avx3072(const uint8_t* in, uint8_t* out, size_t n) const {
     __m512i rk[15];
     for(int r = 0; r <= this->rounds; r++) {
         __m128i k = _mm_loadu_si128((const __m128i*)this->round_keys[r]);
