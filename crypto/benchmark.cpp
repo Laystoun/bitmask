@@ -141,7 +141,7 @@ static void bench_chacha20_avx2() {
     volatile uint8_t sink = v[0]; (void)sink;
 }
 
-static void bench_aes_avx512_2048() {
+static void bench_aes_avx512_3072() {
     std::cout << "\n=== AES AVX512 EXTREME MODE <16 BLOCKS> ===\n";
     uint8_t key[32];
     for(size_t i = 0; i < 32; i++) {
@@ -155,7 +155,7 @@ static void bench_aes_avx512_2048() {
     
     for(int x = 0; x < 10; x++) {
         auto start = std::chrono::steady_clock::now();
-        aes.encrypt_blocks_avx2048(buff.data(), buff.data(), blocks_size);
+        aes.encrypt_blocks_avx3072(buff.data(), buff.data(), blocks_size);
         auto end = std::chrono::steady_clock::now();
         double seconds = std::chrono::duration<double>(end-start).count();
         double gb_s = buff.size() / 1e9 / seconds;
@@ -172,7 +172,7 @@ int main() {
         return 1;
     }
 
-    bench_aes_avx512_2048();
+    bench_aes_avx512_3072();
     bench_chacha20_base();
     bench_chacha20_avx2();
     bench_kyznechik_avx2();
