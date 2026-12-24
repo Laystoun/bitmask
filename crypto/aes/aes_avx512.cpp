@@ -12,7 +12,6 @@
 #include <immintrin.h>
 #include <cstddef>
 #include <cstdint>
-#include <mmintrin.h>
 
 void AES::encrypt_blocks_avx512x6r(const uint8_t* in, uint8_t* out, size_t n) const {
     __m512i rk[15];
