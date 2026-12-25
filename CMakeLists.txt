@@ -60,8 +60,8 @@ set_target_properties(bitmask PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_SOURCE_DIR}/build"
 )
 target_include_directories(bitmask PRIVATE
-    "${CMAKE_SOURCE_DIR}/Include/sodium/include"
-    "${CMAKE_SOURCE_DIR}/Include/npcap/Include"
+    "${CMAKE_SOURCE_DIR}/Include/Windows/sodium/include"
+    "${CMAKE_SOURCE_DIR}/Include/Windows/sodium/npcap/Include"
     "${CMAKE_SOURCE_DIR}"
     "${CMAKE_SOURCE_DIR}/crypto"
     "${CMAKE_SOURCE_DIR}/utils"
@@ -70,7 +70,5 @@ target_include_directories(bitmask PRIVATE
 )
 target_link_libraries(bitmask PRIVATE
     OpenMP::OpenMP_CXX
-    "${CMAKE_SOURCE_DIR}/Include/sodium/lib/libsodium.a"
-    "${CMAKE_SOURCE_DIR}/Include/npcap/Lib/x64/wpcap.lib"
-    "${CMAKE_SOURCE_DIR}/Include/npcap/Lib/x64/Packet.lib"
+    "${CMAKE_SOURCE_DIR}/Include/Windows/sodium/lib/libsodium.a"
 )
