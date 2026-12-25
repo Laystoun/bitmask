@@ -24,7 +24,7 @@
 #include "kyznechik.h"
 #include "chacha20.hpp"       // <-- базовый ChaCha20 (struct ChaCha20)
 #include "chacha20-avx.hpp"   // <-- ChaCha20AVX
-#include "aes.h"
+#include "aes/aes.h"
 #include "sodium.h"
 
 // ---------------------------------------------------------------
@@ -188,7 +188,7 @@ static void bench_aes_cache_mt() {
         }
         auto end = std::chrono::steady_clock::now();
         double s = std::chrono::duration<double>(end - start).count();
-        best = std::max(best, 24.0 * 1024 * iters * threads / 1e9 / s);
+        best = (std::max)(best, 24.0 * 1024 * iters * threads / 1e9 / s);
     }
     std::cout << "in cache, " << threads << " threads: " << best
               << " GB/s (" << int(buffs[0][0]) << ")\n";
