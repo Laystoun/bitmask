@@ -22,10 +22,10 @@
 
 #include "crypto/utils/cpu/cpu_features.hpp"
 #include "crypto/utils/algo_info.hpp"
-#include "crypto/utils/auth/auth.hpp"
+#include "auth/auth.hpp"
+#include "../kyznechik.h"
 #include "../../shell/types.h"
 #include "shell/log/logs.h"
-#include "../kyznechik.h"
 #include "key_utils.h"
 #include "ux_render.h"
 #include "../pkcs.h"
@@ -108,7 +108,7 @@ public:
             const bool verbose = crypto_entry.crypto_flags.verbose;
             const SimdLevel level = simd_level_from_flags(crypto_entry.crypto_flags);
     
-            vector<std::uint8_t> buffer(128 * 1024 * 1024);
+            vector<std::uint8_t> buffer(24 * 1024);
     
             unsigned long long file_size = 0;
             unsigned long long processed_bytes = 0;
@@ -282,7 +282,7 @@ public:
             ifstream verify_in(in_path, ios::binary);
             verify_in.seekg(sizeof(header));
 
-            vector<std::uint8_t> vbuf(128 * 1024 * 1024);
+            vector<std::uint8_t> vbuf(24 * 1024);
             unsigned long long remaining = ciphertext_size;
 
             while (remaining > 0) {
@@ -313,7 +313,7 @@ public:
             const bool verbose = crypto_entry.crypto_flags.verbose;
             const SimdLevel level = simd_level_from_flags(crypto_entry.crypto_flags);
     
-            vector<std::uint8_t> buffer(256 * 1024 * 1024);
+            vector<std::uint8_t> buffer(24 * 1024);
             unsigned long long remaining = ciphertext_size;
             unsigned long long processed_bytes = 0;
             uint32_t chacha_counter = 1;
