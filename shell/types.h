@@ -4,10 +4,10 @@
 #include <cstdint>
 #include <variant>
 
-#include "crypto/kyznechik.h"
-#include "crypto/chacha20.hpp"
-#include "crypto/chacha20-avx.hpp"
-#include "crypto/utils/cpu/cpu_features.hpp"
+#include "../crypto/kyznechik.h"
+#include "../crypto/chacha20.hpp"
+#include "../crypto/chacha20-avx.hpp"
+#include "../crypto/utils/cpu/cpu_features.hpp"
 
 using std::string;
 
