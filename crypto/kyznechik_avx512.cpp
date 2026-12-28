@@ -1,6 +1,27 @@
+/*  Copyright (c) 2020-2026 Bitmask developers
+ *  Distributed under the GNU General Public License v2.0,
+ *  see the accompanying file COPYING or
+ *  https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
+ */
+
+// BY LAYSTOUN
+// Implementation of AVX512-bit acceleration of the Kuznechik encryption algorithm
+
+/////////////
+// Hardware instructions designed for AES are used for acceleration.
+// Their availability is achieved by translating bytes into other fields
+// using an affine transformation on round keys, the SBOX table, and information blocks.
+/////////////
+
 #include "kyznechik.h"
 
 #include <immintrin.h>
+#include <vector>
+#include <iomanip>
+
+constexpr const size_t _BLOCKS_COUNT = 6;
+const __m512i PHI = _mm512_set1_epi64(0x5D0CE430CEE6BCD0ULL);
+const __m512i INV = _mm512_set1_epi64(0xC9248C8EB6BE7C4AULL);
 
 static const uint8_t L_DIAG[16][16] = {
     {0xCF,0x20,0x87,0x0C,0x20,0xBC,0xC4,0xBE,0x09,0x54,0xEB,0x91,0x52,0x48,0xA5,0x01},
@@ -21,6 +42,25 @@ static const uint8_t L_DIAG[16][16] = {
     {0x6E,0x6E,0xC8,0x10,0xCA,0xC5,0x2D,0xF1,0x49,0x08,0x2F,0xEC,0x91,0xDF,0x3C,0x94},
 };
 
+static const uint8_t L_INV_DIAG[16][16] = {
+    {0x01,0xA5,0x48,0x52,0x91,0xEB,0x54,0x09,0xBE,0xC4,0xBC,0x20,0x0C,0x87,0x20,0xCF},
+    {0x94,0x3C,0xDF,0x91,0xEC,0x2F,0x08,0x49,0xF1,0x2D,0xC5,0xCA,0x10,0xC8,0x6E,0x6E},
+    {0x20,0x44,0xD3,0x64,0x39,0x84,0xF6,0xAB,0x2E,0x06,0x0C,0x6B,0x33,0xA2,0xA2,0x4D},
+    {0x85,0xD1,0x31,0xFF,0xEF,0xC9,0xEE,0x8D,0xBB,0x17,0xEC,0xF2,0x76,0x76,0xD0,0x8E},
+    {0x10,0x8D,0xA6,0x7B,0x10,0xAD,0x12,0xCB,0x1A,0x62,0x76,0x72,0x72,0xE3,0x44,0xEA},
+    {0xC2,0xB4,0x30,0xAF,0xBF,0x7C,0x8D,0x14,0x4E,0xD5,0x6C,0x6C,0xE8,0x30,0x86,0xA9},
+    {0xC0,0x54,0xE0,0x3D,0x60,0x1A,0x2F,0x87,0xE6,0x48,0x48,0x4C,0x14,0x9F,0x2D,0xF6},
+    {0x01,0xDE,0x5A,0x94,0xE9,0x68,0xB8,0x49,0x7A,0x7A,0xC3,0xDD,0x07,0x6B,0xB8,0xBF},
+    {0xFB,0x6F,0x44,0xF3,0x30,0xBE,0xD4,0xB8,0xB8,0x16,0x02,0x65,0x49,0x30,0x64,0x0A},
+    {0x01,0x77,0x97,0xD9,0x5E,0x9F,0x5D,0x5D,0x6E,0xF5,0x0E,0x01,0xF6,0x63,0xC1,0xF3},
+    {0xC0,0x5D,0xCA,0xD0,0x95,0x27,0x27,0x4B,0x2A,0x52,0x58,0xC4,0xD7,0xA1,0x9C,0xF2},
+    {0xC2,0x96,0x75,0xE9,0xBD,0xBD,0x7F,0x8E,0xD4,0x78,0x90,0xD4,0xA6,0x2B,0x89,0x8E},
+    {0x10,0x74,0x99,0x10,0x10,0xA2,0xC8,0x60,0xB1,0x99,0xE1,0x8D,0x6A,0x1C,0x48,0x93},
+    {0x85,0x2D,0xDD,0xDD,0x89,0x48,0x98,0x01,0x37,0xEB,0xA3,0xA4,0xD6,0x43,0x90,0xBF},
+    {0x20,0x84,0x84,0x0D,0x48,0xC6,0xF3,0x2A,0xAF,0xD5,0x6E,0x02,0x11,0x68,0xDA,0x74},
+    {0x94,0x94,0x64,0xF8,0x7F,0xFE,0x0F,0x6C,0xD4,0xE7,0xAF,0xEB,0x1C,0x70,0xC6,0x98},
+};
+
 inline static __m512i sbox512(__m512i x, const __m512i T[4]) {
     __m512i lo = _mm512_permutex2var_epi8(T[0], x, T[1]);
     __m512i hi = _mm512_permutex2var_epi8(T[2], x, T[3]);
@@ -39,9 +79,6 @@ inline static __m512i L512(__m512i x, __m512i D[16]) {
 }
 
 void Kyznechik::encrypt_block_x24_avx512(uint8_t* p_inf, uint8_t* out, size_t n) {
-    constexpr const size_t _BLOCKS_COUNT = 6;
-    const __m512i PHI = _mm512_set1_epi64(0x5D0CE430CEE6BCD0ULL);
-    const __m512i INV = _mm512_set1_epi64(0xC9248C8EB6BE7C4AULL);
     __m512i rk[10];
     __m512i T[4];
     __m512i S0[4];
@@ -110,5 +147,101 @@ void Kyznechik::encrypt_block_x24_avx512(uint8_t* p_inf, uint8_t* out, size_t n)
         std::memcpy(tmp, p_inf, n * 16);
         this->encrypt_block_x8_avx2(tmp);
         std::memcpy(out, tmp, n * 16);
+    }
+}
+
+void Kyznechik::decrypt_block_x24_avx512(uint8_t* p_inf, uint8_t* out, size_t n) {
+    __m512i rk[10];
+    __m512i T[4];
+    __m512i S0[4];
+    #pragma GCC unroll 4
+    for(int s=0;s<4;s++)
+        S0[s]=_mm512_loadu_si512(this->IS.data()+64*s);
+    alignas(64) uint8_t num[256];
+    for(int x = 0; x<256; x++) num[x]=x;
+    #pragma GCC unroll 4
+    for(int s = 0; s < 4; s++) {
+        __m512i o = _mm512_gf2p8affine_epi64_epi8(_mm512_loadu_si512(num+64*s), INV, 0);
+        T[s] = _mm512_gf2p8affine_epi64_epi8(sbox512(o, S0), PHI, 0);
+    }
+    __m512i D[16];
+    #pragma GCC unroll 16
+    for(int i = 0; i < 16; i++) {
+        __m512i w = _mm512_broadcast_i32x4(_mm_loadu_si128((const __m128i*)L_INV_DIAG[i]));
+        D[i] = _mm512_gf2p8affine_epi64_epi8(w, PHI, 0);
+    }
+    #pragma GCC unroll 10
+    for(size_t r = 0; r < 10; r++) {
+        __m128i k = _mm_loadu_si128((const __m128i*)this->ROUND_KEYS[r].data());
+        rk[r]=_mm512_broadcast_i32x4(k);
+    }
+    #pragma GCC unroll 10
+    for(int r=0;r<10;r++)
+        rk[r]=_mm512_gf2p8affine_epi64_epi8(rk[r], PHI, 0);
+    while(n >= 24) {
+        __m512i b[6];
+        for(int i = 0; i < _BLOCKS_COUNT; i++) {
+            b[i] = _mm512_loadu_si512(p_inf + 64 * i);
+            b[i] = _mm512_gf2p8affine_epi64_epi8(b[i], PHI, 0);
+            b[i] = _mm512_xor_si512(b[i], rk[9]);
+        }
+        for(int r = 8; r >= 0; r--) {
+            #pragma GCC unroll 6
+            for(int x = 0; x < _BLOCKS_COUNT; x++) {
+                b[x] = L512(b[x], D);
+                b[x] = sbox512(b[x], T);
+                b[x] = _mm512_xor_si512(b[x], rk[r]);
+            }
+        }
+        #pragma GCC unroll 6
+        for(int bk=0;bk<_BLOCKS_COUNT;bk++) {
+            b[bk]=_mm512_gf2p8affine_epi64_epi8(b[bk], INV, 0);
+            _mm512_storeu_si512(out+64*bk, b[bk]);
+        }
+
+        p_inf += 384;
+        out += 384;
+        n -= 24;
+    }
+    while(n >= 8) {
+        if(out != p_inf) std::memcpy(out, p_inf, 128);
+        this->decrypt_block_x8_avx2(out);
+        p_inf += 128;
+        out += 128;
+        n -= 8;
+    }
+    if(n > 0) {
+        uint8_t tmp[128] = {};
+        std::memcpy(tmp, p_inf, n * 16);
+        this->decrypt_block_x8_avx2(tmp);
+        std::memcpy(out, tmp, n * 16);
+    }
+}
+
+int main() {
+    std::vector<uint8_t> v(512);
+    std::vector<uint8_t> out(512);
+    for(int i = 0; i < v.size(); i++) v[i] = i;
+    std::cout << "Original: ";
+    for(int s = 0; s < v.size(); s++) {
+        std::cout << std::hex << std::setw(2) << std::setfill('0') << static_cast<int>(v[s]);
+    }
+    std::cout << "\n\n";
+    uint8_t key[32] = {0};
+    Kyznechik kyz; std::memcpy(kyz.master_key, key, 32);
+    kyz.init();
+    kyz.encrypt_block_x24_avx512(v.data(), out.data(), v.size() / 16);
+    uint8_t tmp[512];
+    kyz.decrypt_block_x24_avx512(out.data(), tmp, 512 / 16);
+    std::cout << "hex decrypt: ";
+    for(int s = 0; s < out.size(); s++) {
+        std::cout << std::hex << std::setw(2) << std::setfill('0') << static_cast<int>(tmp[s]);
+    }
+
+    if(std::memcmp(v.data(), tmp, 512)) {
+        std::cout << "\nnot good";
+    }
+    else {
+        std::cout << "\ngood";
     }
 }
