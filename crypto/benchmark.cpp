@@ -190,8 +190,49 @@ static void bench_aes_cache_mt() {
         double s = std::chrono::duration<double>(end - start).count();
         best = (std::max)(best, 24.0 * 1024 * iters * threads / 1e9 / s);
     }
+
     std::cout << "in cache, " << threads << " threads: " << best
               << " GB/s (" << int(buffs[0][0]) << ")\n";
+}
+
+template <class F>
+static void bench(const char* name, F encrypt) {
+    const int threads = omp_get_max_threads();
+    std::vector<std::vector<uint8_t>> buffs(threads, std::vector<uint8_t>(24 * 1024));
+    constexpr int iters = 10000;  // на каждый поток
+
+    double best = 0;
+    for (int x = 0; x < 10; x++) {
+        auto start = std::chrono::steady_clock::now();
+        #pragma omp parallel num_threads(threads)
+        {
+            auto& buff = buffs[omp_get_thread_num()];
+            for (int i = 0; i < iters; i++)
+                encrypt(buff.data(), buff.size() / 16);
+        }
+        auto end = std::chrono::steady_clock::now();
+        double s = std::chrono::duration<double>(end - start).count();
+        best = (std::max)(best, 24.0 * 1024 * iters * threads / 1e9 / s);
+    }
+
+    std::cout << name << ", in cache, " << threads << " threads: " << best
+              << " GB/s (" << int(buffs[0][0]) << ")\n";
+}
+
+static void bench_kuz_cache_mt() {
+    uint8_t key[32];
+    for (size_t i = 0; i < 32; i++) key[i] = (uint8_t)i;
+    Kyznechik kz; 
+    std::memcpy(kz.master_key, key, 32); kz.init();
+
+    bench("Kuznyechik AVX512", [&](uint8_t* p, size_t n) {
+        kz.encrypt_block_x24_avx512(p, p, n);
+    });
+
+    bench("Kuznyechik AVX2", [&](uint8_t* p, size_t n) {
+        for (size_t i = 0; i < n; i += 8)
+            kz.encrypt_block_x8_avx2(p + i * 16);
+    });
 }
 
 int main() {
@@ -201,10 +242,9 @@ int main() {
     }
 
     bench_aes_cache_mt();
+    bench_kuz_cache_mt();
     //bench_aes_avx512x6r();
     bench_chacha20_base();
     bench_chacha20_avx2();
-    bench_kyznechik_avx2();
-
     return 0;
 }
