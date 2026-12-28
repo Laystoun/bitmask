@@ -12,6 +12,7 @@
 #pragma once
 
 #include <cstdint>
+#include <cstring>
 #include <array>
 #include <iostream>
 #include <thread>
@@ -4496,6 +4497,8 @@ public:
     void encrypt_block_x8_avx2(uint8_t* p_inf);
     void decrypt_block_x8_base(uint8_t* p_inf);
     void decrypt_block_x8_avx2(uint8_t* p_inf);
+    void encrypt_block_x24_avx512(uint8_t* p_inf, uint8_t* out, size_t len);
+    void decrypt_block_x24_avx512(uint8_t* p_inf, uint8_t* out, /*blocks-count*/size_t len);
 
     void encrypt_blocks(uint8_t* data, size_t len, SimdLevel level);
     void decrypt_blocks(uint8_t* data, size_t len, SimdLevel level);
