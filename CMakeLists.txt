@@ -5,28 +5,44 @@ project(
 )
 find_package(OpenMP REQUIRED)
 add_executable(bitmask
-    crypto/kyznechik.cpp
-    crypto/utils/key_utils.cpp
-    crypto/kyz_cbc.cpp
-    crypto/pkcs.cpp
-    crypto/SHA256.cpp
-    crypto/chacha20-avx.cpp
-    crypto/kyznechik_avx2.cpp
     crypto/utils/cpu/cpu_features.cpp
+    crypto/kyznechik_avx512.cpp
+    crypto/utils/key_utils.cpp
+    crypto/aes/aes_avx512.cpp
+    crypto/kyznechik_avx2.cpp
+    crypto/chacha20-avx.cpp
+    crypto/aes/aes_avx2.cpp
+    crypto/kyznechik.cpp
+    crypto/kyz_cbc.cpp
+    crypto/SHA256.cpp
+    crypto/pkcs.cpp
+    shell/shell.cpp
     shell/main.cpp
-    # The network stack has been temporarily disabled due to
-    # the absence of static linking for the npcap network library.
     #[[
     network/arp_spoof.cpp
     network/dns_spoof.cpp
     ]]
-    shell/shell.cpp
 )
 
 set_source_files_properties(
     crypto/kyznechik_avx2.cpp
     crypto/chacha20-avx.cpp
     PROPERTIES COMPILE_OPTIONS "-mavx2"
+)
+
+set_source_files_properties(
+    crypto/aes/aes_avx2.cpp
+    PROPERTIES COMPILE_OPTIONS "-mavx2;-mvaes"
+)
+
+set_source_files_properties(
+    crypto/aes/aes_avx512.cpp
+    PROPERTIES COMPILE_OPTIONS "-mavx512f;-mvaes;-maes"
+)
+
+set_source_files_properties(
+    crypto/kyznechik_avx512.cpp
+    PROPERTIES COMPILE_OPTIONS "-mavx512f;-mavx512bw;-mavx512vbmi;-mgfni"
 )
 
 target_compile_options(bitmask PRIVATE
