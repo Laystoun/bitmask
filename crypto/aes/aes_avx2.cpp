@@ -31,7 +31,7 @@ void AES::encrypt_blocks_avx256x8r(const uint8_t* in, uint8_t* out, size_t n) co
         }
         #pragma GCC unroll 8
         for(int i = 0; i < 8; i++)
-            _mm256_storeu_si256((__m256i*)(out + 32 * i), _mm256_aesdeclast_epi128(b[i], rk[rounds]));
+            _mm256_storeu_si256((__m256i*)(out + 32 * i), _mm256_aesenclast_epi128(b[i], rk[rounds]));
         in += 256;
         out += 256;
         n -= 16;
