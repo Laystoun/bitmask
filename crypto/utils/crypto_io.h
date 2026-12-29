@@ -2,17 +2,21 @@
  *  Distributed under the GNU General Public License v2.0,
  *  see the accompanying file COPYING or
  *  https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
- *  
- *  
- *  Interaction with the encryption module
  */
+
+
+////////////////
+// Interaction with the encryption module
+// The crypto_io.h module implements low-level and high-level implementations
+// of the program component interface used to specify encryption algorithms and other flags.
+////////////////
+
 
 #include <array>
 #include <ios>
 #include <memory>
 #include <stdexcept>
 #include <string>
-#include <cassert>
 #include <vector>
 #include <fstream>
 #include <sodium.h>
@@ -24,6 +28,7 @@
 #include "crypto/utils/algo_info.hpp"
 #include "auth/auth.hpp"
 #include "../kyznechik.h"
+#include "../aes/aes.h"
 #include "../../shell/types.h"
 #include "shell/log/logs.h"
 #include "key_utils.h"
@@ -95,6 +100,10 @@ public:
                     }
                     break;
                 }
+                case CryptoAlgorithms::AES256_ECB: {
+                    AES& aes = crypto_entry.crypto_values.cipher.emplace<AES>(keys.enc_key, 32);
+                    break;
+                }
                 default:
                     break;
             }
@@ -119,8 +128,9 @@ public:
     
             while (in.read(reinterpret_cast<char*>(buffer.data()), buffer.size()) || in.gcount() > 0) {
                 size_t read_bytes = in.gcount();
+                const bool is_last = in.peek() == EOF;
     
-                if (in.eof() && !is_stream) {
+                if (is_last && !is_stream) {
                     buffer.resize(read_bytes);
                     pkcspad(buffer);
                     read_bytes = buffer.size();
@@ -154,6 +164,29 @@ public:
                             throw std::runtime_error("cipher mismath: file is chacha20");
                         }
                         break;
+                    }
+                    case CryptoAlgorithms::AES256_ECB: {
+                        AES& aes = std::get<AES>(crypto_entry.crypto_values.cipher);
+                        if(!crypto_entry.crypto_flags.no_simd) {
+                            switch(level) {
+                                case SimdLevel::AVX512: {
+                                    aes.encrypt_blocks_avx512x6r(buffer.data(), buffer.data(), read_bytes / 16);
+                                    break;
+                                }
+                                case SimdLevel::AVX2: {
+                                    aes.encrypt_blocks_avx256x8r(buffer.data(), buffer.data(), read_bytes / 16);
+                                    break;
+                                }
+                                case SimdLevel::BASE: {
+                                    for(int i = 0; i < read_bytes; i += 16)
+                                        aes.encrypt_block_base(buffer.data()+i, buffer.data()+i);
+                                    break;
+                                }
+                            }
+                        } else {
+                            for(int i = 0; i < read_bytes; i += 16)
+                                aes.encrypt_block_base(buffer.data() + i, buffer.data() + i);
+                        }
                     }
                 }
     
@@ -266,6 +299,10 @@ public:
                 }
                 break;
             }
+            case CryptoAlgorithms::AES256_ECB: {
+                AES& aes = crypto_entry.crypto_values.cipher.emplace<AES>(keys.enc_key, 32);
+                break;
+            }
             default:
                 break;
         }
@@ -348,6 +385,30 @@ public:
                             cc_avx->crypto(buffer.data(), read_bytes);
                         } else {
                             throw std::runtime_error("cipher mismath: file is chacha20");
+                        }
+                        break;
+                    }
+                    case CryptoAlgorithms::AES256_ECB: {
+                        AES& aes = std::get<AES>(crypto_entry.crypto_values.cipher);
+                        if(!crypto_entry.crypto_flags.no_simd) {
+                            switch(level) {
+                                case SimdLevel::AVX512: {
+                                    aes.decrypt_blocks_avx512x6r(buffer.data(), buffer.data(), read_bytes / 16);
+                                    break;
+                                }
+                                case SimdLevel::AVX2: {
+                                    aes.decrypt_blocks_avx512x6r(buffer.data(), buffer.data(), read_bytes / 16);
+                                    break;
+                                }
+                                case SimdLevel::BASE: {
+                                    for(int i = 0; i < read_bytes; i += 16)
+                                        aes.decrypt_block_base(buffer.data()+i, buffer.data()+i);
+                                    break;
+                                }
+                            }
+                        } else {
+                            for(int i = 0; i < read_bytes; i += 16)
+                                aes.decrypt_block_base(buffer.data()+i, buffer.data()+i);
                         }
                     }
                 }
