@@ -3,11 +3,11 @@
 #include "crypto/utils/key_utils.h"
 #include "crypto/chacha20.hpp"
 #include "crypto/chacha20-avx.hpp"
+#include "crypto/aes/aes.h"
 
 #include "shell.h"
 #include "shell/types.h"
 
-#include <iostream>
 #include <variant>
 
 void crypto_cli(CryptoEntry& crypto_entry) {
@@ -27,6 +27,11 @@ void crypto_cli(CryptoEntry& crypto_entry) {
         case CryptoAlgorithms::KYZ_ECB:
             crypto_entry.crypto_values.cipher.emplace<Kyznechik>();
             break;
+        case CryptoAlgorithms::AES128_ECB:
+        case CryptoAlgorithms::AES192_ECB:
+        case CryptoAlgorithms::AES256_ECB: {
+            crypto_entry.crypto_values.cipher = AES {};
+        }
         default:
             break;
     }
