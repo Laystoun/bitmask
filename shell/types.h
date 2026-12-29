@@ -8,6 +8,7 @@
 #include "../crypto/chacha20.hpp"
 #include "../crypto/chacha20-avx.hpp"
 #include "../crypto/utils/cpu/cpu_features.hpp"
+#include "../crypto/aes/aes.h"
 
 using std::string;
 
@@ -29,6 +30,8 @@ enum CryptoAlgorithms {
     KYZ_CBC,
     CHACHA20,
     AES256_ECB,
+    AES192_ECB,
+    AES128_ECB,
 
     COUNT
 };
@@ -44,7 +47,7 @@ struct CryptoFlags {
 
 struct CryptoValues {
     CryptoAlgorithms algorithm;
-    std::variant<std::monostate, Kyznechik, ChaCha20, ChaCha20AVX> cipher;
+    std::variant<std::monostate, Kyznechik, ChaCha20, ChaCha20AVX, AES> cipher;
     string in;
     string out;
     uint32_t kdf_iterations = 500000;
