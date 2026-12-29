@@ -33,7 +33,7 @@ void register_crypto_sub(CLI::App& app, CryptoEntry& entry) {
 
     std::map<string, CryptoAlgorithms> modes;
     std::string desc = "cipher modes: ";
-    for(size_t i=CryptoAlgorithms::COUNT - 1; i-- > 0;) {
+    for(size_t i=0; i < CryptoAlgorithms::COUNT; i++) {
         CryptoAlgorithms alg = static_cast<CryptoAlgorithms>(i);
         const AlgoInfo* info = algo_info(alg);
         if(!info) continue;
