@@ -77,6 +77,8 @@ struct AES
         expand_rkeys(key, key_len);
     }
 
+    AES() {};
+
     void expand_rkeys(const uint8_t* key, const size_t key_len) {
         static constexpr uint8_t RCON[10] = {0x01,0x02,0x04,0x08,0x10,0x20,0x40,0x80,0x1B,0x36};
         const size_t Nk = key_len / 4;
@@ -106,8 +108,6 @@ struct AES
         }
     }
 
-    // Умножение в поле галуа над полем 2 в 8
-    // если старший бит 1 -> выполняем редукцию по полиному AES
     static uint8_t inline xtime(uint8_t x) {
         return (uint8_t)((x << 1) ^ ((x >> 7) * 0x1b));
     }
@@ -122,40 +122,60 @@ struct AES
             col[3] = (xtime(a0) ^ a0) ^ a1 ^ a2 ^ xtime(a3);
         }
     }
-
-    /* Ротация байтов матрицы влево */
     static void shift_rows(uint8_t* s) {
-
-        /*
-        s0  s4  s8  s12     строка 0 (не сдвигается)
-        s1  s5  s9  s13     строка 1 (влево на 1)
-        s2  s6  s10 s14     строка 2 (влево на 2)
-        s3  s7  s11 s15     строка 3 (влево на 3)
-        */
         uint8_t t;
-        /*сдвиг байтов влево на 1*/
-        t = s[1];
-        s[1] = s[5];
-        s[5] = s[9];
-        s[9] = s[13];
-        s[13] = t;
-        
-        /*Сдвиг байтов влево на 2*/
-        t = s[2];
-        s[2] = s[10];
-        s[10] = t;
-
-        t = s[6];
-        s[6] = s[14];
-        s[14] = t;
-        
-        /*Сдвиг байтов влево на 3*/
-        t = s[15];
-        s[15] = s[11];
-        s[11] = s[7];
-        s[7] = s[3];
-        s[3] = t;
+        t=s[1];
+        s[1]=s[5];
+        s[5]=s[9];
+        s[9]=s[13];
+        s[13]=t;
+        t=s[2];
+        s[2]=s[10];
+        s[10]=t;
+        t=s[6];
+        s[6]=s[14];
+        s[14]=t;
+        t=s[15];
+        s[15]=s[11];
+        s[11]=s[7];
+        s[7]=s[3];
+        s[3]=t;
     }
+
+    static void inv_shift_rows(uint8_t* s) {
+        uint8_t t;
+        t=s[13];
+        s[13]=s[9];
+        s[9]=s[5];
+        s[5]=s[1];
+        s[1]=t;
+        t=s[10];
+        s[10]=s[2];
+        s[2]=t;
+        t=s[14];
+        s[14]=s[6];
+        s[6]=t;
+        t = s[3];
+        s[3]=s[7];
+        s[7]=s[11];
+        s[11]=s[15];
+        s[15]=t;
+    }
+
+    static void inv_mix_columns(uint8_t* state) {
+        for (int c = 0; c < 4; c++) {
+            uint8_t* col = state + 4 * c;
+            uint8_t u = xtime(xtime(col[0] ^ col[2]));
+            uint8_t v = xtime(xtime(col[1] ^ col[3]));
+            col[0] ^= u;
+            col[1] ^= v;
+            col[2] ^= u;
+            col[3] ^= v;
+        }
+        mix_columns(state);
+    }
+
+
 
     void encrypt_block_base(const uint8_t in[16], uint8_t out[16]) const {
         uint8_t s[16];
@@ -175,12 +195,32 @@ struct AES
         std::memcpy(out, s, 16);
     }
 
+    void decrypt_block_base(const uint8_t in[16], uint8_t out[16]) const {
+        uint8_t s[16];
+        std::memcpy(s, in, 16);
+
+        add_round_key(rounds, s);
+        for (int r = rounds - 1; r > 0; r--) {
+            inv_shift_rows(s);
+            sub_bytes_inv(s);
+            add_round_key(r, s);
+            inv_mix_columns(s);
+        }
+        inv_shift_rows(s);
+        sub_bytes_inv(s);
+        add_round_key(0, s);
+
+        std::memcpy(out, s, 16);
+    }
+
     /*avx512*/
     void encrypt_blocks_avx512x6r(const uint8_t* in, uint8_t* out, size_t n) const;
+    void decrypt_blocks_avx512x6r(const uint8_t* in, uint8_t* out, size_t n) const;
     /*avx2*/
     void encrypt_blocks_avx256x8r(const uint8_t* in, uint8_t* out, size_t n) const;
 
     /* GCM MODE */
     void encrypt_blocks_base_gcm(const uint8_t* in, uint8_t* out, size_t n, uint8_t iv[96]) const;
     void encrypt_block(const uint8_t in[16], uint8_t out[16]) const;
+    void decrypt_block(const uint8_t in[16], uint8_t out[16]) const;
 };
