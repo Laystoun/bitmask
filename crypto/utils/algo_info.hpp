@@ -35,6 +35,12 @@ inline const AlgoInfo* algo_info(uint8_t mode) {
             };
             return &info;
         }
+        case CryptoAlgorithms::AES256_ECB: {
+            static const AlgoInfo info = {
+                "aes256-ecb", 0, 0, 32, 0
+            };
+            return &info;
+        }
         default:
             return nullptr;
     }
