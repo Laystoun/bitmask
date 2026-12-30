@@ -11,7 +11,7 @@
 #include <array>
 #include <cstdint>
 #include "../../shell/types.h"
-#include "../kyznechik.h"
+#include "crypto/kuz/kyznechik.h"
 
 #include "sodium.h"
 
