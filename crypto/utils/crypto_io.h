@@ -17,6 +17,7 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <variant>
 #include <vector>
 #include <fstream>
 #include <sodium.h>
@@ -24,6 +25,7 @@
 #include <filesystem>
 #include <cstring>
 
+#include "crypto/chacha20/chacha20avx512.hpp"
 #include "crypto/utils/cpu/cpu_features.hpp"
 #include "crypto/utils/algo_info.hpp"
 #include "crypto/utils/auth/auth.hpp"
@@ -53,6 +55,17 @@ inline void block_x16_symmetry(CryptoAlgorithms alg, unsigned long long cipherte
         }
     }
 };
+
+inline void validate_header(const EncryptFileHeader& h, std::streamsize got) {
+    if (got != static_cast<std::streamsize>(sizeof(h)))
+        throw std::runtime_error("file too small / corrupted");
+    if (std::memcmp(h.magic, "BITMASK", 7) != 0)
+        throw std::runtime_error("not a BITMASK file");
+    if (h.version != CURRENT_FORMAT_VERSION)
+        throw std::runtime_error("unsupported format version");
+    if (h.kdf_iterations < 30000 || h.kdf_iterations > 1000000000)
+        throw std::runtime_error("bad kdf_iterations in header");
+}
 
 struct CryptoActions {
 public:
@@ -100,6 +113,9 @@ public:
                     randombytes_buf(header.iv, 12);
                     if (auto* cc_avx = std::get_if<ChaCha20AVX>(&crypto_entry.crypto_values.cipher)) {
                         cc_avx->init(keys.enc_key, header.iv);
+                    }
+                    if (auto* cc_avx512 = std::get_if<ChaCha20AVX512>(&crypto_entry.crypto_values.cipher)) {
+                        cc_avx512->init(keys.enc_key, header.iv);
                     }
                     break;
                 }
@@ -163,6 +179,8 @@ public:
                             chacha_counter += static_cast<uint32_t>(read_bytes+63)/64;
                         } else if (auto* cc_avx=std::get_if<ChaCha20AVX>(&c)) {
                             cc_avx->crypto(buffer.data(), static_cast<int>(read_bytes));
+                        } else if(auto* cc_avx512=std::get_if<ChaCha20AVX512>(&c)) {
+                            cc_avx512->crypto(buffer.data(), static_cast<int>(read_bytes));
                         } else {
                             throw std::runtime_error("cipher mismath: file is chacha20");
                         }
@@ -281,6 +299,9 @@ public:
                 if (auto* cc_avx = std::get_if<ChaCha20AVX>(&crypto_entry.crypto_values.cipher)) {
                     cc_avx->init(keys.enc_key, header.iv);
                 }
+                if (auto* cc_avx512 = std::get_if<ChaCha20AVX512>(&crypto_entry.crypto_values.cipher)) {
+                    cc_avx512->init(keys.enc_key, header.iv);
+                }
                 break;
             }
             case CryptoAlgorithms::AES256_ECB: {
@@ -367,7 +388,10 @@ public:
                             chacha_counter += static_cast<uint32_t>((read_bytes + 63) / 64);
                         } else if (auto* cc_avx = std::get_if<ChaCha20AVX>(&c)) {
                             cc_avx->crypto(buffer.data(), read_bytes);
-                        } else {
+                        } else if(auto* cc_avx512 = std::get_if<ChaCha20AVX512>(&c)) {
+                            cc_avx512->crypto(buffer.data(), read_bytes);
+                        }
+                        else {
                             throw std::runtime_error("cipher mismath: file is chacha20");
                         }
                         break;
@@ -574,10 +598,11 @@ inline void decrypt_something(CryptoEntry& crypto_entry) {
             unsigned long long file_size = filesystem::file_size(path);
 
             EncryptFileHeader header;
+            std::streamsize got = 0;
             {
                 ifstream header_in(path, ios::binary);
                 header_in.read(reinterpret_cast<char*>(&header), sizeof(header));
-                header_in.close();
+                got=header_in.gcount();
             }
 
             SecureKey keys;
@@ -635,6 +660,9 @@ inline void decrypt_something(CryptoEntry& crypto_entry) {
             header_in.read(reinterpret_cast<char*>(&header), sizeof(header));
         }
 
+        if (header.kdf_iterations < 30000 || header.kdf_iterations > 1000000000)
+            throw std::runtime_error("bad kdf_iterations in header");
+        
         SecureKey keys;
         uint8_t scratch_salt[16];
         derive_file_keys(password, header.kdf_iterations, scratch_salt, crypto_entry, /*mac_key=*/keys, header.salt);
