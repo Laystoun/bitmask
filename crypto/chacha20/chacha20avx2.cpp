@@ -7,7 +7,7 @@
 // Basic Implementation: https://datatracker.ietf.org/doc/html/rfc7539
 // ChaCha20 designed by D. Bernstein 
 
-#include "chacha20-avx.hpp"
+#include "chacha20avx2.hpp"
 #include <immintrin.h>
 
 void ChaCha20AVX::init(uint8_t key[32], uint8_t nonce[12]) {
