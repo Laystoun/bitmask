@@ -52,7 +52,7 @@ void ChaCha20AVX::quarter_round_avx2(__m256i& a, __m256i& b, __m256i& c, __m256i
     c = _mm256_add_epi32(c, d); b = _mm256_xor_si256(b, c); b = rot32l(b, 7);
 }
 
-void ChaCha20AVX::quarter_core_avx2(uint32_t* keyStream) {
+void ChaCha20AVX::quarter_core_avx2(uint32_t* keyStream, uint32_t counter) {
     __m256i s0 = consts_avx2[0];
     __m256i s1 = consts_avx2[1];
     __m256i s2 = consts_avx2[2];
@@ -68,8 +68,8 @@ void ChaCha20AVX::quarter_core_avx2(uint32_t* keyStream) {
     __m256i s11 = key_avx2[7];
 
     __m256i s12 = _mm256_setr_epi32(
-        state[12] + 0, state[12] + 1, state[12] + 2, state[12] + 3,
-        state[12] + 4, state[12] + 5, state[12] + 6, state[12] + 7
+        counter + 0, counter + 1, counter + 2, counter + 3,
+        counter + 4, counter + 5, counter + 6, counter + 7
     );
 
     __m256i s13 = nonce_avx2[0];
@@ -149,25 +149,29 @@ void ChaCha20AVX::quarter_core_avx2(uint32_t* keyStream) {
 }
 
 void ChaCha20AVX::crypto(uint8_t* input, int len) {
-    uint32_t keyStream[128];
+    const int chunks = len / 512;
+    const uint32_t base = state[12];
 
-    int i = 0;
-    for (; i + 512 <= len; i += 512) {
-        quarter_core_avx2(keyStream);
+    #pragma omp parallel for schedule(static) if(chunks >= 128)
+    for (int c = 0; c < chunks; c++) {
+        alignas(32) uint32_t keyStream[128];
+        quarter_core_avx2(keyStream, base + (uint32_t)c * 8);
 
+        uint8_t* p = input + (size_t)c * 512;
         for (int x = 0; x < 16; x++) {
-            __m256i key_load = _mm256_loadu_si256((__m256i*)&keyStream[x * 8]);
-            __m256i data =     _mm256_loadu_si256((__m256i*)&input[i + x * 32]);
-            __m256i res =      _mm256_xor_si256(key_load, data);
-            _mm256_storeu_si256((__m256i*)&input[i + x * 32], res);
+            __m256i k = _mm256_load_si256((__m256i*)&keyStream[x * 8]);
+            __m256i d = _mm256_loadu_si256((__m256i*)&p[x * 32]);
+            _mm256_storeu_si256((__m256i*)&p[x * 32], _mm256_xor_si256(k, d));
         }
     }
+    state[12] = base + (uint32_t)chunks * 8;
 
+    int i = chunks * 512;
     if (i < len) {
-        quarter_core_avx2(keyStream);
-        uint8_t* key_b = reinterpret_cast<uint8_t*>(keyStream);
-        for (int j = 0; i + j < len; j++) {
-            input[i + j] ^= key_b[j];
-        }
+        alignas(32) uint32_t keyStream[128];
+        quarter_core_avx2(keyStream, state[12]);
+        state[12] += 8;
+        const uint8_t* kb = reinterpret_cast<uint8_t*>(keyStream);
+        for (int j = 0; i + j < len; j++) input[i + j] ^= kb[j];
     }
 }
