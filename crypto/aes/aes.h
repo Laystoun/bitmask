@@ -218,6 +218,7 @@ struct AES
     void decrypt_blocks_avx512x6r(const uint8_t* in, uint8_t* out, size_t n) const;
     /*avx2*/
     void encrypt_blocks_avx256x8r(const uint8_t* in, uint8_t* out, size_t n) const;
+    void decrypt_blocks_avx256x8r(const uint8_t* in, uint8_t* out, size_t n) const;
 
     /* GCM MODE */
     // void encrypt_blocks_base_gcm(const uint8_t* in, uint8_t* out, size_t n, uint8_t iv[96]) const;
