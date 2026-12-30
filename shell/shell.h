@@ -5,7 +5,7 @@
 #include <iostream>
 
 #include "types.h"
-#include "../Include/CLI11.hpp"
+#include "Include/CLI11.hpp"
 
 using std::string, std::vector, std::pair;
 
