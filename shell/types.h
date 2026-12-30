@@ -4,11 +4,11 @@
 #include <cstdint>
 #include <variant>
 
-#include "../crypto/kyznechik.h"
-#include "../crypto/chacha20.hpp"
-#include "../crypto/chacha20-avx.hpp"
-#include "../crypto/utils/cpu/cpu_features.hpp"
-#include "../crypto/aes/aes.h"
+#include "crypto/utils/cpu/cpu_features.hpp"
+#include "crypto/chacha20/chacha20avx2.hpp"
+#include "crypto/chacha20/chacha20.hpp"
+#include "crypto/kuz/kyznechik.h"
+#include "crypto/aes/aes.h"
 
 using std::string;
 
