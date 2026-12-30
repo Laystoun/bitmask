@@ -172,7 +172,7 @@ void Kyznechik::encrypt_blocks(uint8_t* data, size_t len, SimdLevel level) {
         switch(level) {
             case SimdLevel::AVX512: {this->encrypt_block_x24_avx512(p, p, cnt); break; }
             case SimdLevel::AVX2:   {this->encrypt_block_x8_avx2(p, p, cnt); break; }
-            case SimdLevel::BASE:   {for(int x=0;x<cnt;x++) this->encrypt_block_single(p); }
+            case SimdLevel::BASE:   {for(int x=0;x<cnt;x++) this->encrypt_block_single(p + x * 16); }
         }
     }
 }
@@ -187,7 +187,7 @@ void Kyznechik::decrypt_blocks(uint8_t* data, size_t len, SimdLevel level) {
         switch(level) {
             case SimdLevel::AVX512: {this->decrypt_block_x24_avx512(p, p, cnt); break; }
             case SimdLevel::AVX2:   {this->decrypt_block_x8_avx2(p, p, cnt); break; }
-            case SimdLevel::BASE:   {for(int x=0;x<cnt;x++) this->decrypt_block_single(p); }
+            case SimdLevel::BASE:   {for(int x=0;x<cnt;x++) this->decrypt_block_single(p + x * 16); }
         }
     }
 }
