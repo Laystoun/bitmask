@@ -70,8 +70,30 @@ public:
     }
 };
 
+class Blake2bAuth : public Authenticator {
+    crypto_generichash_state state;
+    std::array<uint8_t, 32> key;
+public:
+    Blake2bAuth(const uint8_t* k) { std::memcpy(key.data(), k, 32); }
+    void begin(const EncryptFileHeader& h) override {
+        crypto_generichash_init(&state, key.data(), key.size(), 32);
+        update(reinterpret_cast<const uint8_t*>(&h), sizeof(h));
+    }
+    void update(const uint8_t* d, size_t n) override {
+        crypto_generichash_update(&state, d, n);
+    }
+    void finish(uint8_t* tag) override {
+        crypto_generichash_final(&state, tag, 32);
+    }
+    size_t tag_size() const override { return 32; }
+    ~Blake2bAuth() {
+        sodium_memzero(key.data(), key.size());
+        sodium_memzero(&state, sizeof(state));
+    }
+};
+
 inline std::unique_ptr<Authenticator> make_authenticator(CryptoAlgorithms alg,const SecureKey& keys,const EncryptFileHeader& header) {
-    auto auth = std::make_unique<HmacSha256Auth>(keys.mac_key);
+    auto auth = std::make_unique<Blake2bAuth>(keys.mac_key);
     auth->begin(header);
     return auth;
 }
