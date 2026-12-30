@@ -31,7 +31,7 @@ inline void aes_encrypt_mt(const AES& aes, uint8_t* in, uint8_t* out, size_t blo
                 break;
             }
             default:
-                for(int i=0;i<blocks;i++)aes.encrypt_block_base(p_in+i*16,p_out+i*16);
+                for(int i=0;i<n;i++)aes.encrypt_block_base(p_in+i*16,p_out+i*16);
         }
     });
 }
@@ -40,9 +40,9 @@ inline void aes_decrypt_mt(const AES& aes, uint8_t* in, uint8_t* out, size_t blo
     aes_parallel(in, out, blocks, [&](const uint8_t* p_in, uint8_t* p_out, size_t n) {
         switch(level) {
             case SimdLevel::AVX512: {aes.decrypt_blocks_avx512x6r(p_in,p_out,n); break;}
-            case SimdLevel::AVX2:   {aes.decrypt_blocks_avx512x6r(p_in,p_out,n); break;}
+            case SimdLevel::AVX2:   {aes.decrypt_blocks_avx256x8r(p_in,p_out,n); break;}
             default:
-                for(int i = 0; i < blocks;i++)aes.decrypt_block_base(p_in+i*16,p_out+i*16);
+                for(int i = 0; i < n;i++)aes.decrypt_block_base(p_in+i*16,p_out+i*16);
         }
     });
 }
