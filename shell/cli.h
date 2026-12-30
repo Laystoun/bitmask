@@ -1,8 +1,8 @@
-#include "crypto/kyznechik.h"
+#include "crypto/kuz/kyznechik.h"
 #include "crypto/utils/crypto_io.h"
 #include "crypto/utils/key_utils.h"
-#include "crypto/chacha20.hpp"
-#include "crypto/chacha20-avx.hpp"
+#include "crypto/chacha20/chacha20.hpp"
+#include "crypto/chacha20/chacha20avx2.hpp"
 #include "crypto/aes/aes.h"
 
 #include "shell.h"
