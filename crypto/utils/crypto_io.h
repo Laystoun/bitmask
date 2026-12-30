@@ -26,10 +26,11 @@
 
 #include "crypto/utils/cpu/cpu_features.hpp"
 #include "crypto/utils/algo_info.hpp"
-#include "auth/auth.hpp"
-#include "../kyznechik.h"
-#include "../aes/aes.h"
+#include "crypto/utils/auth/auth.hpp"
+#include "crypto/kuz/kyznechik.h"
+#include "crypto/aes/aes_mt.hpp"
 #include "../../shell/types.h"
+#include "crypto/aes/aes.h"
 #include "shell/log/logs.h"
 #include "key_utils.h"
 #include "ux_render.h"
@@ -39,6 +40,8 @@
 #define CRYPTO_IO_H
 
 using namespace std;
+
+inline constexpr const uint32_t BASIC_BUFFSIZE = 0x00400000U;
 
 inline void block_x16_symmetry(CryptoAlgorithms alg, unsigned long long ciphertext_size) {
     if (
@@ -117,7 +120,7 @@ public:
             const bool verbose = crypto_entry.crypto_flags.verbose;
             const SimdLevel level = simd_level_from_flags(crypto_entry.crypto_flags);
     
-            vector<std::uint8_t> buffer(24 * 1024);
+            vector<std::uint8_t> buffer(BASIC_BUFFSIZE);
     
             unsigned long long file_size = 0;
             unsigned long long processed_bytes = 0;
@@ -167,26 +170,7 @@ public:
                     }
                     case CryptoAlgorithms::AES256_ECB: {
                         AES& aes = std::get<AES>(crypto_entry.crypto_values.cipher);
-                        if(!crypto_entry.crypto_flags.no_simd) {
-                            switch(level) {
-                                case SimdLevel::AVX512: {
-                                    aes.encrypt_blocks_avx512x6r(buffer.data(), buffer.data(), read_bytes / 16);
-                                    break;
-                                }
-                                case SimdLevel::AVX2: {
-                                    aes.encrypt_blocks_avx256x8r(buffer.data(), buffer.data(), read_bytes / 16);
-                                    break;
-                                }
-                                case SimdLevel::BASE: {
-                                    for(int i = 0; i < read_bytes; i += 16)
-                                        aes.encrypt_block_base(buffer.data()+i, buffer.data()+i);
-                                    break;
-                                }
-                            }
-                        } else {
-                            for(int i = 0; i < read_bytes; i += 16)
-                                aes.encrypt_block_base(buffer.data() + i, buffer.data() + i);
-                        }
+                        aes_encrypt_mt(aes, buffer.data(), buffer.data(), read_bytes/16,level);
                     }
                 }
     
@@ -319,7 +303,7 @@ public:
             ifstream verify_in(in_path, ios::binary);
             verify_in.seekg(sizeof(header));
 
-            vector<std::uint8_t> vbuf(24 * 1024);
+            vector<std::uint8_t> vbuf(BASIC_BUFFSIZE);
             unsigned long long remaining = ciphertext_size;
 
             while (remaining > 0) {
@@ -350,7 +334,7 @@ public:
             const bool verbose = crypto_entry.crypto_flags.verbose;
             const SimdLevel level = simd_level_from_flags(crypto_entry.crypto_flags);
     
-            vector<std::uint8_t> buffer(24 * 1024);
+            vector<std::uint8_t> buffer(BASIC_BUFFSIZE);
             unsigned long long remaining = ciphertext_size;
             unsigned long long processed_bytes = 0;
             uint32_t chacha_counter = 1;
@@ -390,26 +374,7 @@ public:
                     }
                     case CryptoAlgorithms::AES256_ECB: {
                         AES& aes = std::get<AES>(crypto_entry.crypto_values.cipher);
-                        if(!crypto_entry.crypto_flags.no_simd) {
-                            switch(level) {
-                                case SimdLevel::AVX512: {
-                                    aes.decrypt_blocks_avx512x6r(buffer.data(), buffer.data(), read_bytes / 16);
-                                    break;
-                                }
-                                case SimdLevel::AVX2: {
-                                    aes.decrypt_blocks_avx512x6r(buffer.data(), buffer.data(), read_bytes / 16);
-                                    break;
-                                }
-                                case SimdLevel::BASE: {
-                                    for(int i = 0; i < read_bytes; i += 16)
-                                        aes.decrypt_block_base(buffer.data()+i, buffer.data()+i);
-                                    break;
-                                }
-                            }
-                        } else {
-                            for(int i = 0; i < read_bytes; i += 16)
-                                aes.decrypt_block_base(buffer.data()+i, buffer.data()+i);
-                        }
+                        aes_decrypt_mt(aes, buffer.data(), buffer.data(), read_bytes/16, level);
                     }
                 }
     
