@@ -8,7 +8,7 @@ void ChaCha20AVX512::init(uint8_t key[32], uint8_t nonce[3]) {
     state[2] = 0x79622d32;
     state[3] = 0x6b206574;
     #pragma GCC unroll 4
-    for(int i = 0; i < 4;i++) state[i + 4] = this->load32le(&key[i*4]);
+    for(int i = 0; i < 8;i++) state[i + 4] = this->load32le(&key[i*4]);
     state[12]=0x01;
     for (int i = 0; i < 3; i++)
         state[i + 13] = load32le(&nonce[i * 4]);
