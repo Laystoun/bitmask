@@ -4,16 +4,29 @@ project(
     DESCRIPTION "bitmask software"
 )
 find_package(OpenMP REQUIRED)
+include(FetchContent)
+
+FetchContent_Declare(
+    blake3
+    GIT_REPOSITORY https://github.com/BLAKE3-team/BLAKE3.git
+    GIT_TAG        1.8.9
+    SOURCE_SUBDIR  c
+)
+set(CMAKE_CXX_STANDARD 20)
+
+FetchContent_MakeAvailable(blake3)
+
 add_executable(bitmask
     crypto/utils/cpu/cpu_features.cpp
-    crypto/kyznechik_avx512.cpp
+    crypto/kuz/kyznechik_avx512.cpp
     crypto/utils/key_utils.cpp
     crypto/aes/aes_avx512.cpp
-    crypto/kyznechik_avx2.cpp
-    crypto/chacha20-avx.cpp
+    crypto/kuz/kyznechik_avx2.cpp
+    crypto/chacha20/chacha20avx2.cpp
+    crypto/chacha20/chacha20avx512.cpp
     crypto/aes/aes_avx2.cpp
-    crypto/kyznechik.cpp
-    crypto/kyz_cbc.cpp
+    crypto/kuz/kyznechik.cpp
+    crypto/kuz/kyz_cbc.cpp
     crypto/SHA256.cpp
     crypto/pkcs.cpp
     shell/shell.cpp
@@ -25,14 +38,14 @@ add_executable(bitmask
 )
 
 set_source_files_properties(
-    crypto/kyznechik_avx2.cpp
-    crypto/chacha20-avx.cpp
+    crypto/kuz/kyznechik_avx2.cpp
+    crypto/chacha20/chacha20avx2.cpp
     PROPERTIES COMPILE_OPTIONS "-mavx2"
 )
 
 set_source_files_properties(
     crypto/aes/aes_avx2.cpp
-    PROPERTIES COMPILE_OPTIONS "-mavx2;-mvaes"
+    PROPERTIES COMPILE_OPTIONS "-mavx2;-maes;-mvaes"
 )
 
 set_source_files_properties(
@@ -41,8 +54,13 @@ set_source_files_properties(
 )
 
 set_source_files_properties(
-    crypto/kyznechik_avx512.cpp
+    crypto/kuz/kyznechik_avx512.cpp
     PROPERTIES COMPILE_OPTIONS "-mavx512f;-mavx512bw;-mavx512vbmi;-mgfni"
+)
+
+set_source_files_properties(
+    crypto/chacha20/chacha20avx512.cpp
+    PROPERTIES COMPILE_OPTIONS "-mavx512f"
 )
 
 target_compile_options(bitmask PRIVATE
@@ -86,5 +104,6 @@ target_include_directories(bitmask PRIVATE
 )
 target_link_libraries(bitmask PRIVATE
     OpenMP::OpenMP_CXX
+    BLAKE3::blake3
     "${CMAKE_SOURCE_DIR}/Include/Windows/sodium/lib/libsodium.a"
 )
