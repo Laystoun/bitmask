@@ -1,4 +1,6 @@
+#include "crypto/chacha20/chacha20avx512.hpp"
 #include "crypto/kuz/kyznechik.h"
+#include "crypto/utils/cpu/cpu_features.hpp"
 #include "crypto/utils/crypto_io.h"
 #include "crypto/utils/key_utils.h"
 #include "crypto/chacha20/chacha20.hpp"
@@ -13,8 +15,12 @@
 void crypto_cli(CryptoEntry& crypto_entry) {
     switch(crypto_entry.crypto_values.algorithm) {
         case CryptoAlgorithms::CHACHA20: {
-            if (simd_level_from_flags(crypto_entry.crypto_flags) != SimdLevel::BASE){
+            if (simd_level_from_flags(crypto_entry.crypto_flags) == SimdLevel::AVX2){
                 crypto_entry.crypto_values.cipher = ChaCha20AVX{};
+                break;
+            }
+            if (simd_level_from_flags(crypto_entry.crypto_flags) == SimdLevel::AVX512) {
+                crypto_entry.crypto_values.cipher = ChaCha20AVX512{};
                 break;
             }
             else {
