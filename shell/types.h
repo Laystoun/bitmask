@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <variant>
 
+#include "crypto/chacha20/chacha20avx512.hpp"
 #include "crypto/utils/cpu/cpu_features.hpp"
 #include "crypto/chacha20/chacha20avx2.hpp"
 #include "crypto/chacha20/chacha20.hpp"
@@ -47,7 +48,8 @@ struct CryptoFlags {
 
 struct CryptoValues {
     CryptoAlgorithms algorithm;
-    std::variant<std::monostate, Kyznechik, ChaCha20, ChaCha20AVX, AES> cipher;
+    std::variant<std::monostate, Kyznechik, ChaCha20,
+                ChaCha20AVX, ChaCha20AVX512, AES> cipher;
     string in;
     string out;
     uint32_t kdf_iterations = 500000;
