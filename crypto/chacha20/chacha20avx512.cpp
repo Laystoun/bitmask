@@ -1,5 +1,3 @@
-#pragma once
-
 #include "chacha20avx512.hpp"
 
 void ChaCha20AVX512::init(uint8_t key[32], uint8_t nonce[3]) {
