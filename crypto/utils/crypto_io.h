@@ -38,6 +38,15 @@
 #include "ux_render.h"
 #include "../pkcs.h"
 
+inline std::filesystem::path from_utf8(const std::string& s) {
+    return std::filesystem::path(std::u8string(s.begin(), s.end()));
+}
+
+inline std::string to_utf8(const std::filesystem::path& p) {
+    const auto u = p.u8string();
+    return std::string(u.begin(), u.end());
+}
+
 #ifndef CRYPTO_IO_H
 #define CRYPTO_IO_H
 
@@ -69,6 +78,13 @@ inline void validate_header(const EncryptFileHeader& h, std::streamsize got) {
 
 struct CryptoActions {
 public:
+    std::chrono::duration<double> t_read{}, t_mac{}, t_write{};
+    
+    void print_io_report() const {
+        std::cout << "read " << t_read.count() << " s, mac " << t_mac.count()
+                  << " s, write " << t_write.count() << " s\n";
+    }
+
     using ProgressDisplay = std::function<void(unsigned long long processed_bytes)>;
 
     void encrypt_file(CryptoEntry& crypto_entry,
@@ -86,9 +102,7 @@ public:
         std::filesystem::path work_path = final_path;
         work_path += ".tmp";
         const AlgoInfo* info = algo_info(crypto_entry.crypto_values.algorithm);
-        if (!info) {
-            throw std::runtime_error("unknown algorithm");
-        }
+        if (!info) throw std::runtime_error("unknown algorithm");
         try {
             ifstream in(in_path, ios::binary);
             if (!in) throw std::runtime_error("'in' file not found.");
@@ -144,8 +158,18 @@ public:
     
             if (verbose) file_size = filesystem::file_size(in_path);
             bool is_stream = info->is_stream;
-    
-            while (in.read(reinterpret_cast<char*>(buffer.data()), buffer.size()) || in.gcount() > 0) {
+            using clk = std::chrono::steady_clock;
+            auto timed = [&](auto& acc, auto&& fn) {
+                if (!verbose) {fn(); return; };
+                const auto s = clk::now();
+                fn();
+                acc += clk::now() - s;
+            };
+            
+            while (true) {
+                timed(t_read, [&] { in.read(reinterpret_cast<char*>(buffer.data()), buffer.size()); });
+                if (in.gcount() <= 0) break;
+            
                 size_t read_bytes = in.gcount();
                 const bool is_last = in.peek() == EOF;
     
@@ -194,8 +218,8 @@ public:
     
                 if (crypto_entry.crypto_flags.verbose) benchmark.end_crypt_region(read_bytes);
     
-                out.write(reinterpret_cast<char*>(buffer.data()), read_bytes);
-                mac_state->update(buffer.data(), read_bytes);
+                timed(t_write, [&] { out.write(reinterpret_cast<char*>(buffer.data()), read_bytes); });
+                timed(t_mac,   [&] { mac_state->update(buffer.data(), read_bytes); });
     
                 processed_bytes += read_bytes;
                 
@@ -210,24 +234,20 @@ public:
             mac_state->finish(tag.data());
             out.write(reinterpret_cast<char*>(tag.data()), tag_size);
     
+            if (in.bad()) throw std::runtime_error("read error");
             out.close();
+            if (!out) throw std::runtime_error("write error");
             in.close();
     
             if (!has_out) {
-                error_code pem_ec;
-                filesystem::permissions(in_path,
-                    filesystem::perms::owner_write,
-                    filesystem::perm_options::add,
-                    pem_ec
-                );
-
-                error_code ec;
-                filesystem::remove(in_path, ec); 
-                filesystem::rename(work_path, in_path, ec); 
-            } else {
-                std::error_code ec;
-                filesystem::rename(work_path, final_path, ec);
+                std::error_code perm_ec;
+                filesystem::permissions(in_path, filesystem::perms::owner_write,
+                                        filesystem::perm_options::add, perm_ec);
             }
+            
+            std::error_code ec;
+            filesystem::rename(work_path, final_path, ec);
+            if (ec) throw std::runtime_error("rename error: " + ec.message());
         } catch(...) {
             error_code ec;
             filesystem::remove(work_path, ec);
@@ -241,7 +261,6 @@ public:
                       const std::filesystem::path& in_path,
                       const std::filesystem::path& out_path,
                       ProgressDisplay on_progress = nullptr) {
-
         bool has_out = !out_path.empty();
         std::filesystem::path final_path = has_out
             ? out_path
@@ -250,6 +269,15 @@ public:
         std::filesystem::path work_path = final_path;
         work_path += ".tmp";
 
+        const bool verbose=crypto_entry.crypto_flags.verbose;
+        using clk = std::chrono::steady_clock;
+        auto timed = [&](auto& acc, auto&& fn) {
+            if (!verbose) {fn(); return; };
+            const auto s = clk::now();
+            fn();
+            acc += clk::now() - s;
+        };
+        
         unsigned long long total_file_size = std::filesystem::file_size(in_path);
         const AlgoInfo* info = algo_info(crypto_entry.crypto_values.algorithm);
         if(!info) throw std::runtime_error("unknown algorithm");
@@ -329,11 +357,13 @@ public:
 
             while (remaining > 0) {
                 size_t chunk = static_cast<size_t>(std::min<unsigned long long>(vbuf.size(), remaining));
-                verify_in.read(reinterpret_cast<char*>(vbuf.data()), chunk);
-                mac_state->update(
-                    vbuf.data(),
-                    chunk
-                );
+                timed(this->t_read, [&]{verify_in.read(reinterpret_cast<char*>(vbuf.data()), chunk);});
+                timed(this->t_mac, [&] {
+                    mac_state->update(
+                        vbuf.data(),
+                        chunk
+                    );
+                });
                 remaining -= chunk;
             }
 
@@ -352,7 +382,6 @@ public:
             ofstream out(work_path, ios::binary | ios::trunc);
             if (!out) throw std::runtime_error("'out' file open error.");
     
-            const bool verbose = crypto_entry.crypto_flags.verbose;
             const SimdLevel level = simd_level_from_flags(crypto_entry.crypto_flags);
     
             vector<std::uint8_t> buffer(BASIC_BUFFSIZE);
@@ -362,8 +391,8 @@ public:
     
             while (remaining > 0) {
                 size_t read_bytes = static_cast<size_t>(std::min<unsigned long long>(buffer.size(), remaining));
-                in.read(reinterpret_cast<char*>(buffer.data()), read_bytes);
-    
+                timed(this->t_read, [&] {in.read(reinterpret_cast<char*>(buffer.data()), read_bytes);});
+                if(!in) throw std::runtime_error("read error");
                 if (verbose) benchmark.start_crypt_region();
     
                 switch (static_cast<CryptoAlgorithms>(header.algorithm_mode)) {
@@ -412,7 +441,7 @@ public:
                     read_bytes = buffer.size();
                 }
     
-                out.write(reinterpret_cast<char*>(buffer.data()), read_bytes);
+                timed(this->t_write, [&]{out.write(reinterpret_cast<char*>(buffer.data()), read_bytes);});
     
                 processed_bytes += read_bytes;
                 if (on_progress) {
@@ -421,26 +450,18 @@ public:
             }
     
             out.close();
+            if(!out) throw::runtime_error("write error");
             in.close();
     
             if (!has_out) {
-                error_code pem_ec;
-                filesystem::permissions(in_path,
-                    filesystem::perms::owner_write,
-                    filesystem::perm_options::add,
-                    pem_ec
-                );
-
-                std::error_code ec;
-                filesystem::remove(in_path, ec);
-                if (ec) cout << "remove error: " << ec.message();
-                filesystem::rename(work_path, in_path, ec);
-                if (ec) cout << "rename error: " << ec.message();
-            } else {
-                std::error_code ec;
-                filesystem::rename(work_path, final_path, ec);
-                if (ec) cout << "rename error: " << ec.message();
+                std::error_code perm_ec;
+                filesystem::permissions(in_path, filesystem::perms::owner_write,
+                                        filesystem::perm_options::add, perm_ec);
             }
+            
+            std::error_code ec;
+            filesystem::rename(work_path, final_path, ec);
+            if (ec) throw std::runtime_error("rename error: " + ec.message());
         } catch (...) {
             error_code ec;
             filesystem::remove(work_path, ec);
@@ -459,12 +480,12 @@ inline void encrypt_something(CryptoEntry& crypto_entry) {
      */
 
     std::string password = ask_password_hidden("Password: ");
-
+    auto in_path = from_utf8(crypto_entry.crypto_values.in);
     CryptoActions crypto_action;
     ProgressDisplay progress("Encrypt");
     bool verbose = crypto_entry.crypto_flags.verbose;
 
-    if (filesystem::is_directory(crypto_entry.crypto_values.in)) {
+    if (filesystem::is_directory(in_path)) {
         int counter = 0;
         CryptoBenchmark benchmark;
         vector<pair<string, string>> skipped;
@@ -477,7 +498,7 @@ inline void encrypt_something(CryptoEntry& crypto_entry) {
         
         std::vector<std::filesystem::path> files;
         unsigned long long total_bytes = 0;
-        for (auto& entry : filesystem::recursive_directory_iterator(crypto_entry.crypto_values.in)) {
+        for (auto& entry : filesystem::recursive_directory_iterator(in_path)) {
             if (!entry.is_regular_file()) continue;
             files.push_back(entry.path());
             total_bytes += filesystem::file_size(entry.path());
@@ -506,21 +527,15 @@ inline void encrypt_something(CryptoEntry& crypto_entry) {
                         progress.set_progress(percent);
                     }
                 );
-                /*
-                counter++;
-                if (verbose) {
-                    std::cout << counter << ". Encrypted: " << path.string() << "\n";
-                }
-                */
             } catch(std::exception& ex) {
-                skipped.push_back(make_pair(path.string(), ex.what()));
+                skipped.push_back(make_pair(to_utf8(path), ex.what()));
                 continue;
             }
 
             processed_before_this_file += file_size;
 
             if (crypto_entry.crypto_flags.verbose) {
-                progress.set_file(path.string());
+                progress.set_file(to_utf8(path));
             }
         }
 
@@ -528,6 +543,7 @@ inline void encrypt_something(CryptoEntry& crypto_entry) {
         std::cout << "\n";
         if (crypto_entry.crypto_flags.verbose) {
             benchmark.print_session_report();
+            crypto_action.print_io_report();
         }
 
         if(skipped.size() >= 1) {
@@ -543,11 +559,10 @@ inline void encrypt_something(CryptoEntry& crypto_entry) {
         derive_file_keys(password, crypto_entry.crypto_values.kdf_iterations, salt, crypto_entry, keys);
 
         CryptoBenchmark benchmark;
-        unsigned long long file_size = filesystem::file_size(crypto_entry.crypto_values.in);
+        unsigned long long file_size = filesystem::file_size(in_path);
 
         crypto_action.encrypt_file(
-            crypto_entry, benchmark, keys, salt,
-            crypto_entry.crypto_values.in,
+            crypto_entry, benchmark, keys, salt, in_path,
             std::filesystem::path {},
             [&](unsigned long long processed) {
                 int percent = file_size > 0
@@ -560,6 +575,7 @@ inline void encrypt_something(CryptoEntry& crypto_entry) {
         if (crypto_entry.crypto_flags.verbose) {
             std::cout << "\n";
             benchmark.print_session_report();
+            crypto_action.print_io_report();
         }
         std::cout << "\n";
     }
@@ -570,12 +586,12 @@ inline void encrypt_something(CryptoEntry& crypto_entry) {
 
 inline void decrypt_something(CryptoEntry& crypto_entry) {
     string password = ask_password_hidden("Password: ");
-
+    const auto in_path = from_utf8(crypto_entry.crypto_values.in);
     CryptoActions crypto_action;
     ProgressDisplay progress("Decrypt");
     bool verbose = crypto_entry.crypto_flags.verbose;
 
-    if (filesystem::is_directory(crypto_entry.crypto_values.in)) {
+    if (filesystem::is_directory(in_path)) {
         CryptoBenchmark benchmark;
         vector<pair<string, string>> skipped;
 
@@ -586,7 +602,7 @@ inline void decrypt_something(CryptoEntry& crypto_entry) {
 
         std::vector<std::filesystem::path> files;
         unsigned long long total_bytes = 0;
-        for (auto& entry : filesystem::recursive_directory_iterator(crypto_entry.crypto_values.in)) {
+        for (auto& entry : filesystem::recursive_directory_iterator(in_path)) {
             if (!entry.is_regular_file()) continue;
             files.push_back(entry.path());
             total_bytes += filesystem::file_size(entry.path());
@@ -596,20 +612,20 @@ inline void decrypt_something(CryptoEntry& crypto_entry) {
 
         for (auto& path : files) {
             unsigned long long file_size = filesystem::file_size(path);
-
-            EncryptFileHeader header;
-            std::streamsize got = 0;
-            {
-                ifstream header_in(path, ios::binary);
-                header_in.read(reinterpret_cast<char*>(&header), sizeof(header));
-                got=header_in.gcount();
-            }
-
-            SecureKey keys;
-            uint8_t scratch_salt[16];
-            derive_multifile_keys(master_session_secret.data(), scratch_salt, crypto_entry, /*mac_key=*/keys, header.salt);
-
             try {
+                EncryptFileHeader header;
+                std::streamsize got = 0;
+                {
+                    ifstream header_in(path, ios::binary);
+                    header_in.read(reinterpret_cast<char*>(&header), sizeof(header));
+                    got=header_in.gcount();
+                }
+                validate_header(header, got);
+                
+                SecureKey keys;
+                uint8_t scratch_salt[16];
+                derive_multifile_keys(master_session_secret.data(), scratch_salt, crypto_entry, /*mac_key=*/keys, header.salt);
+                
                 crypto_action.decrypt_file(
                     crypto_entry, benchmark, keys,
                     path, std::filesystem::path {},
@@ -621,21 +637,15 @@ inline void decrypt_something(CryptoEntry& crypto_entry) {
                         progress.set_progress(percent);
                     }
                 );
-                /*
-                if (verbose) {
-                    std::cout << counter << ". Decrypted" << path.string() << "\n";
-                }
-                */
-
             } catch(std::exception& ex) {
-                skipped.push_back(make_pair(path.string(), ex.what()));
+                skipped.push_back(make_pair(to_utf8(path), ex.what()));
                 continue;
             }
 
             processed_before_this_file += file_size;
 
             if (crypto_entry.crypto_flags.verbose) {
-                progress.set_file(path.string());
+                progress.set_file(to_utf8(path));
             }
         }
 
@@ -644,6 +654,7 @@ inline void decrypt_something(CryptoEntry& crypto_entry) {
         if (crypto_entry.crypto_flags.verbose) {
             cout << "\n";
             benchmark.print_session_report();
+            crypto_action.print_io_report();
         }
 
         if(skipped.size() >= 1) {
@@ -653,26 +664,26 @@ inline void decrypt_something(CryptoEntry& crypto_entry) {
             }
         }
     } else {
+        std::streamsize got = 0;
         EncryptFileHeader header;
         {
-            ifstream header_in(crypto_entry.crypto_values.in, ios::binary);
+            ifstream header_in(in_path, ios::binary);
             if (!header_in) throw std::runtime_error("'in' file not found");
             header_in.read(reinterpret_cast<char*>(&header), sizeof(header));
+            got=header_in.gcount();
         }
 
-        if (header.kdf_iterations < 30000 || header.kdf_iterations > 1000000000)
-            throw std::runtime_error("bad kdf_iterations in header");
+        validate_header(header, got);
         
         SecureKey keys;
         uint8_t scratch_salt[16];
         derive_file_keys(password, header.kdf_iterations, scratch_salt, crypto_entry, /*mac_key=*/keys, header.salt);
 
         CryptoBenchmark benchmark;
-        unsigned long long file_size = filesystem::file_size(crypto_entry.crypto_values.in);
+        unsigned long long file_size = filesystem::file_size(in_path);
 
         crypto_action.decrypt_file(
-            crypto_entry, benchmark, keys,
-            std::filesystem::path(crypto_entry.crypto_values.in),
+            crypto_entry, benchmark, keys, in_path,
             std::filesystem::path {},
             [&](unsigned long long processed) {
                 int percent = file_size > 0
@@ -684,6 +695,7 @@ inline void decrypt_something(CryptoEntry& crypto_entry) {
 
         if (crypto_entry.crypto_flags.verbose) {
             benchmark.print_session_report();
+            crypto_action.print_io_report();
         }
         cout << "\n";
     }
