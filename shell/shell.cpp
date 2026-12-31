@@ -1,4 +1,5 @@
 #include "shell.h"
+#include "Include/CLI11.hpp"
 #include "crypto/utils/algo_info.hpp"
 #include "shell/types.h"
 #include <array>
@@ -29,7 +30,11 @@ void register_crypto_sub(CLI::App& app, CryptoEntry& entry) {
 
     app.add_option("--output, --out", entry.crypto_values.out, "output file");
     
-    app.add_option("--iterations, --iter, --it", entry.crypto_values.kdf_iterations, "iterations cout for pbkdf2 default: 500.000");
+    app.add_option(
+        "--iterations, --iter, --it",
+        entry.crypto_values.kdf_iterations,
+        "iterations cout for pbkdf2 default: 500.000"
+    )->check(CLI::Range(30000, 1000000000));
 
     std::map<string, CryptoAlgorithms> modes;
     std::string desc = "cipher modes: ";
