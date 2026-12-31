@@ -20,8 +20,8 @@
 #include <iomanip>
 
 constexpr const size_t _BLOCKS_COUNT = 6;
-const __m512i PHI = _mm512_set1_epi64(0x5D0CE430CEE6BCD0ULL);
-const __m512i INV = _mm512_set1_epi64(0xC9248C8EB6BE7C4AULL);
+#define PHI _mm512_set1_epi64(0x5D0CE430CEE6BCD0ULL)
+#define INV _mm512_set1_epi64(0xC9248C8EB6BE7C4AULL)
 
 static const uint8_t L_DIAG[16][16] = {
     {0xCF,0x20,0x87,0x0C,0x20,0xBC,0xC4,0xBE,0x09,0x54,0xEB,0x91,0x52,0x48,0xA5,0x01},
