@@ -165,7 +165,7 @@ void Kyznechik::decrypt_block_single(uint8_t *blk) {
 void Kyznechik::encrypt_blocks(uint8_t* data, size_t len, SimdLevel level) {
     const size_t n = len / 16;
     const size_t CHUNK = 1536;
-    #pragma parallel omp for
+    #pragma omp parallel for
     for(int i = 0;i < n; i += CHUNK) {
         size_t cnt = (std::min)(CHUNK, n - i);
         uint8_t* p = data + i * 16;
