@@ -9,6 +9,7 @@ struct CpuFeatures {
     bool gfni = false;
     bool aes_ni = false;
     bool pclmul = false;
+    bool vaes = false;
 };
 
 const CpuFeatures& cpu_features();

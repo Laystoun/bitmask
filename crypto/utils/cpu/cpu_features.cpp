@@ -19,6 +19,7 @@ const CpuFeatures& cpu_features() {
         f.gfni       = __builtin_cpu_supports("gfni");
         f.aes_ni     = __builtin_cpu_supports("aes");
         f.pclmul     = __builtin_cpu_supports("pclmul");
+        f.vaes       = __builtin_cpu_supports("vaes");
 
 #elif defined(_MSC_VER)
         int info[4] = {0};
