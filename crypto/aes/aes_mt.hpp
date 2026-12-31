@@ -20,6 +20,7 @@ void aes_parallel(const uint8_t* in, uint8_t* out, size_t blocks, F&& fn) {
 }
 
 inline void aes_encrypt_mt(const AES& aes, uint8_t* in, uint8_t* out, size_t blocks, SimdLevel level) {
+    if(!cpu_features().vaes) level=SimdLevel::BASE;
     aes_parallel(in, out, blocks, [&](const uint8_t* p_in, uint8_t* p_out, size_t n) {
         switch(level) {
             case SimdLevel::AVX512: {
@@ -37,6 +38,7 @@ inline void aes_encrypt_mt(const AES& aes, uint8_t* in, uint8_t* out, size_t blo
 }
 
 inline void aes_decrypt_mt(const AES& aes, uint8_t* in, uint8_t* out, size_t blocks, SimdLevel level) {
+    if(!cpu_features().vaes)level=SimdLevel::BASE;
     aes_parallel(in, out, blocks, [&](const uint8_t* p_in, uint8_t* p_out, size_t n) {
         switch(level) {
             case SimdLevel::AVX512: {aes.decrypt_blocks_avx512x6r(p_in,p_out,n); break;}
