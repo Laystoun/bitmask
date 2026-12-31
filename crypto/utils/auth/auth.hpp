@@ -9,6 +9,8 @@
 #include <cstddef>
 #include <stdexcept>
 
+#include <blake3.h>
+
 #include "../../../shell/types.h"
 #include "crypto/utils/key_utils.h"
 #include "sodium/crypto_auth_hmacsha256.h"
@@ -92,8 +94,37 @@ public:
     }
 };
 
+class Blake3Auth : public Authenticator {
+    blake3_hasher hasher;
+    std::array<uint8_t, BLAKE3_KEY_LEN> key;
+public:
+    Blake3Auth(const uint8_t* k) {
+        std::memcpy(key.data(), k, key.size());
+    }
+
+    void begin(const EncryptFileHeader& h) override {
+        blake3_hasher_init_keyed(&hasher, key.data());
+        update(reinterpret_cast<const uint8_t*>(&h), sizeof(h));
+    }
+
+    void update(const uint8_t* d, size_t n) override {
+        blake3_hasher_update(&hasher, d, n);
+    }
+
+    void finish(uint8_t* tag) override {
+        blake3_hasher_finalize(&hasher, tag, BLAKE3_OUT_LEN);
+    }
+
+    size_t tag_size() const override { return BLAKE3_OUT_LEN; }
+
+    ~Blake3Auth() {
+        sodium_memzero(key.data(), key.size());
+        sodium_memzero(&hasher, sizeof(hasher));
+    }
+};
+
 inline std::unique_ptr<Authenticator> make_authenticator(CryptoAlgorithms alg,const SecureKey& keys,const EncryptFileHeader& header) {
-    auto auth = std::make_unique<Blake2bAuth>(keys.mac_key);
+    auto auth = std::make_unique<Blake3Auth>(keys.mac_key);
     auth->begin(header);
     return auth;
 }
