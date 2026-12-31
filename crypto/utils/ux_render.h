@@ -29,7 +29,12 @@ public:
     ProgressDisplay& operator=(const ProgressDisplay&) = delete;
 
     void set_file(const std::string& filename) {
-        std::cout << "\033[1A\r\033[K" << filename << "\n";
+        const size_t max_len = console_width() - 1;
+        std::string shown = filename;
+        if (shown.size() > max_len)
+            shown = "..." + shown.substr(shown.size() - (max_len - 3));
+    
+        std::cout << "\033[1A\r\033[K" << shown << "\n";
         redraw_bar();
     }
 
@@ -48,6 +53,17 @@ public:
     }
 
 private:
+    static size_t console_width() {
+    #ifdef _WIN32
+        CONSOLE_SCREEN_BUFFER_INFO info;
+        if (GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &info)) {
+            int w = info.srWindow.Right - info.srWindow.Left + 1;
+            if (w > 10) return static_cast<size_t>(w);
+        }
+    #endif
+        return 80;
+    }
+    
     void redraw_bar() {
         int filled = last_percent_ * width_ / 100;
         if (filled > width_) filled = width_;
