@@ -44,6 +44,7 @@ struct CryptoFlags {
     bool is_encrypt = false;
     bool is_decrypt = false;
     bool no_simd = false;
+    bool hide_name = false;
 };
 
 struct CryptoValues {
