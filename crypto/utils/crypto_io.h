@@ -11,6 +11,7 @@
 // of the program component interface used to specify encryption algorithms and other flags.
 ////////////////
 
+#pragma once
 
 #include <array>
 #include <ios>
@@ -29,6 +30,7 @@
 #include "crypto/utils/cpu/cpu_features.hpp"
 #include "crypto/utils/algo_info.hpp"
 #include "crypto/utils/auth/auth.hpp"
+#include "crypto/utils/name_hide.hpp"
 #include "crypto/kuz/kyznechik.h"
 #include "crypto/aes/aes_mt.hpp"
 #include "../../shell/types.h"
@@ -46,9 +48,6 @@ inline std::string to_utf8(const std::filesystem::path& p) {
     const auto u = p.u8string();
     return std::string(u.begin(), u.end());
 }
-
-#ifndef CRYPTO_IO_H
-#define CRYPTO_IO_H
 
 using namespace std;
 
@@ -71,7 +70,7 @@ inline void validate_header(const EncryptFileHeader& h, std::streamsize got) {
     if (std::memcmp(h.magic, "BITMASK", 7) != 0)
         throw std::runtime_error("not a BITMASK file");
     if (h.version != CURRENT_FORMAT_VERSION)
-        throw std::runtime_error("unsupported format version");
+        throw std::runtime_error("unsupported format version (file was made by another bitmask version)");
     if (h.kdf_iterations < 30000 || h.kdf_iterations > 1000000000)
         throw std::runtime_error("bad kdf_iterations in header");
 }
@@ -89,6 +88,7 @@ public:
 
     void encrypt_file(CryptoEntry& crypto_entry,
                       CryptoBenchmark& benchmark,
+                      const std::vector<uint8_t>& name_block,
                       SecureKey& keys, const uint8_t salt[16],
                       const std::filesystem::path& in_path,
                       const std::filesystem::path& out_path,
@@ -165,12 +165,26 @@ public:
                 fn();
                 acc += clk::now() - s;
             };
+            static const std::vector<uint8_t> empty_block = {0, 0};
+            const std::vector<uint8_t>& nb = name_block.empty() ? empty_block : name_block;
+            bool name_written = false;
             
             while (true) {
-                timed(t_read, [&] { in.read(reinterpret_cast<char*>(buffer.data()), buffer.size()); });
-                if (in.gcount() <= 0) break;
+                size_t offset = 0;
+                if(!name_written) {
+                    std::memcpy(buffer.data(), nb.data(), nb.size());
+                    offset=nb.size();
+                    name_written=true;
+                }
+                timed(this->t_read, [&]{
+                    in.read(reinterpret_cast<char*>(buffer.data()+offset),
+                    static_cast<std::streamsize>(buffer.size()-offset));});
+
+                size_t got = static_cast<size_t>(in.gcount());
+
+                if (got==0&&offset==0) break;
             
-                size_t read_bytes = in.gcount();
+                size_t read_bytes = offset + got;
                 const bool is_last = in.peek() == EOF;
     
                 if (is_last && !is_stream) {
@@ -260,6 +274,7 @@ public:
                       SecureKey& keys,
                       const std::filesystem::path& in_path,
                       const std::filesystem::path& out_path,
+                      const std::filesystem::path& dest_root,
                       ProgressDisplay on_progress = nullptr) {
         bool has_out = !out_path.empty();
         std::filesystem::path final_path = has_out
@@ -388,6 +403,9 @@ public:
             unsigned long long remaining = ciphertext_size;
             unsigned long long processed_bytes = 0;
             uint32_t chacha_counter = 1;
+
+            std::filesystem::path rel;
+            bool first_chunk = true;
     
             while (remaining > 0) {
                 size_t read_bytes = static_cast<size_t>(std::min<unsigned long long>(buffer.size(), remaining));
@@ -440,8 +458,20 @@ public:
                     pkcsunpad(buffer);
                     read_bytes = buffer.size();
                 }
+
+                size_t w_offset = 0;
+                if(first_chunk) {
+                    w_offset = parse_name_block(buffer.data(), read_bytes, rel);
+                    first_chunk=false;
+                    // fail early, before writing the whole file
+                    if (!has_out && !rel.empty() && filesystem::exists(dest_root / rel))
+                        throw std::runtime_error("target exists: " + to_utf8(dest_root / rel));
+                }
     
-                timed(this->t_write, [&]{out.write(reinterpret_cast<char*>(buffer.data()), read_bytes);});
+                timed(this->t_write,
+                    [&]{out.write(
+                        reinterpret_cast<char*>(buffer.data() + w_offset),
+                        static_cast<std::streamsize>(read_bytes - w_offset));});
     
                 processed_bytes += read_bytes;
                 if (on_progress) {
@@ -450,18 +480,41 @@ public:
             }
     
             out.close();
-            if(!out) throw::runtime_error("write error");
+            if(!out) throw std::runtime_error("write error");
             in.close();
     
-            if (!has_out) {
+            std::filesystem::path target;
+            bool remove_input = false;
+            
+            if (has_out) {
+                target = out_path;
                 std::error_code perm_ec;
-                filesystem::permissions(in_path, filesystem::perms::owner_write,
+                filesystem::permissions(target, filesystem::perms::owner_write,
+                                        filesystem::perm_options::add, perm_ec);
+            } else if (!rel.empty()) {
+                target = dest_root / rel;
+                if (filesystem::exists(target))
+                    throw std::runtime_error("target exists: " + to_utf8(target));
+                std::error_code mk_ec;
+                if (!target.parent_path().empty())
+                    filesystem::create_directories(target.parent_path(), mk_ec);
+                if (mk_ec) throw std::runtime_error("mkdir error: " + mk_ec.message());
+                remove_input = true;
+            } else {
+                target = in_path;
+                std::error_code perm_ec;
+                filesystem::permissions(target, filesystem::perms::owner_write,
                                         filesystem::perm_options::add, perm_ec);
             }
             
             std::error_code ec;
-            filesystem::rename(work_path, final_path, ec);
+            filesystem::rename(work_path, target, ec);
             if (ec) throw std::runtime_error("rename error: " + ec.message());
+            
+            if (remove_input) {
+                std::error_code del_ec;
+                filesystem::remove(in_path, del_ec);
+            }
         } catch (...) {
             error_code ec;
             filesystem::remove(work_path, ec);
@@ -470,6 +523,13 @@ public:
     }
 };
 
+
+/////////////////
+// A general function responsible for identifying
+// a file or directory and calling the crypto layer
+// that performs the remaining MAC tag calculations and the
+// underlying file encryption.
+/////////////////
 inline void encrypt_something(CryptoEntry& crypto_entry) {
     /*   Header the encrypt file:
      *   [
@@ -506,6 +566,8 @@ inline void encrypt_something(CryptoEntry& crypto_entry) {
  
         unsigned long long processed_before_this_file = 0;
 
+        const bool hide = crypto_entry.crypto_flags.hide_name;
+
         for (auto& path : files) {
             unsigned long long file_size = filesystem::file_size(path);
 
@@ -516,9 +578,16 @@ inline void encrypt_something(CryptoEntry& crypto_entry) {
             derive_multifile_keys(master_session_secret.data(), salt, crypto_entry, keys, nullptr);
 
             try {
+                std::vector<uint8_t> name_block;      // empty => name is not stored
+                std::filesystem::path out_path;       // empty => encrypt in place
+                if (hide) {
+                    name_block = make_name_block(path.lexically_relative(in_path));
+                    out_path = unique_short_name(in_path, ".bin");
+                }
+
                 crypto_action.encrypt_file(
-                    crypto_entry, benchmark, keys, salt,
-                    path, std::filesystem::path {},
+                    crypto_entry, benchmark, name_block, keys, salt,
+                    path, out_path,
                     [&](unsigned long long processed) {
                         unsigned long long overall = processed_before_this_file + processed;
                         int percent = total_bytes > 0
@@ -527,6 +596,17 @@ inline void encrypt_something(CryptoEntry& crypto_entry) {
                         progress.set_progress(percent);
                     }
                 );
+
+                if (hide) {
+                    // original (with its real name) must not stay next to the encrypted copy
+                    std::error_code rm_ec;
+                    filesystem::permissions(path, filesystem::perms::owner_write,
+                                            filesystem::perm_options::add, rm_ec);
+                    rm_ec.clear();
+                    filesystem::remove(path, rm_ec);
+                    if (rm_ec) throw std::runtime_error(
+                        "encrypted, but cannot remove original: " + rm_ec.message());
+                }
             } catch(std::exception& ex) {
                 skipped.push_back(make_pair(to_utf8(path), ex.what()));
                 continue;
@@ -540,6 +620,7 @@ inline void encrypt_something(CryptoEntry& crypto_entry) {
         }
 
         //progress.finish();
+        if (hide) remove_empty_dirs(in_path);   // folder structure must disappear too
         std::cout << "\n";
         if (crypto_entry.crypto_flags.verbose) {
             benchmark.print_session_report();
@@ -561,9 +642,18 @@ inline void encrypt_something(CryptoEntry& crypto_entry) {
         CryptoBenchmark benchmark;
         unsigned long long file_size = filesystem::file_size(in_path);
 
+        const bool hide = crypto_entry.crypto_flags.hide_name;
+        std::vector<uint8_t> name_block;          // empty => name is not stored
+        filesystem::path out;                     // empty => encrypt in place
+        if (hide) {
+            name_block = make_name_block(in_path.filename());
+            out = unique_short_name(in_path.parent_path(), ".bin");
+        } else if (!crypto_entry.crypto_values.out.empty()) {
+            out = from_utf8(crypto_entry.crypto_values.out);
+        }
+
         crypto_action.encrypt_file(
-            crypto_entry, benchmark, keys, salt, in_path,
-            std::filesystem::path {},
+            crypto_entry, benchmark, name_block, keys, salt, in_path, out,
             [&](unsigned long long processed) {
                 int percent = file_size > 0
                     ? static_cast<int>(processed * 100 / file_size)
@@ -571,6 +661,16 @@ inline void encrypt_something(CryptoEntry& crypto_entry) {
                 progress.set_progress(percent);
             }
         );
+
+        if (hide) {
+            std::error_code rm_ec;
+            filesystem::permissions(in_path, filesystem::perms::owner_write,
+                                    filesystem::perm_options::add, rm_ec);
+            rm_ec.clear();
+            filesystem::remove(in_path, rm_ec);
+            if (rm_ec) throw std::runtime_error(
+                "encrypted to " + to_utf8(out) + ", but cannot remove original: " + rm_ec.message());
+        }
 
         if (crypto_entry.crypto_flags.verbose) {
             std::cout << "\n";
@@ -628,7 +728,7 @@ inline void decrypt_something(CryptoEntry& crypto_entry) {
                 
                 crypto_action.decrypt_file(
                     crypto_entry, benchmark, keys,
-                    path, std::filesystem::path {},
+                    path, std::filesystem::path {}, in_path,
                     [&](unsigned long long processed) {
                         unsigned long long overall = processed_before_this_file + processed;
                         int percent = total_bytes > 0
@@ -684,7 +784,7 @@ inline void decrypt_something(CryptoEntry& crypto_entry) {
 
         crypto_action.decrypt_file(
             crypto_entry, benchmark, keys, in_path,
-            std::filesystem::path {},
+            std::filesystem::path {}, in_path.parent_path(),
             [&](unsigned long long processed) {
                 int percent = file_size > 0
                     ? static_cast<int>(processed * 100 / file_size)
@@ -703,5 +803,3 @@ inline void decrypt_something(CryptoEntry& crypto_entry) {
     sodium_memzero(&password[0], password.size());
     password.clear();
 }
-
-#endif
