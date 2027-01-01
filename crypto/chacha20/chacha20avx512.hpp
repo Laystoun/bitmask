@@ -17,7 +17,7 @@ public:
     __m256i rot32l(__m256i x, int n);
     uint32_t load32le(uint8_t *key);
     static inline void quarter_round(__m512i& a, __m512i& b, __m512i& c, __m512i& d);
-    void quarter_core(uint32_t* output);
+    void quarter_core(uint32_t* output, uint32_t counter);
     void crypto(uint8_t* input, int len);
     void set_counter(uint32_t counter) { state[12] = counter; }
 };
