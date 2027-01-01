@@ -550,8 +550,8 @@ inline void encrypt_something(CryptoEntry& crypto_entry) {
         CryptoBenchmark benchmark;
         vector<pair<string, string>> skipped;
 
-        array<uint8_t, 32> master_session_secret; 
-        fill_session_key(crypto_entry, password, master_session_secret);
+        SessionSecret session_secret;
+        fill_session_key(crypto_entry, password, session_secret.v);
         
         if (auto* kyz = std::get_if<Kyznechik>(&crypto_entry.crypto_values.cipher))
             kyz->init();
@@ -575,7 +575,7 @@ inline void encrypt_something(CryptoEntry& crypto_entry) {
             uint8_t salt[16];
 
         
-            derive_multifile_keys(master_session_secret.data(), salt, crypto_entry, keys, nullptr);
+            derive_multifile_keys(session_secret.v.data(), salt, crypto_entry, keys, nullptr);
 
             try {
                 std::vector<uint8_t> name_block;      // empty => name is not stored
@@ -695,8 +695,8 @@ inline void decrypt_something(CryptoEntry& crypto_entry) {
         CryptoBenchmark benchmark;
         vector<pair<string, string>> skipped;
 
-        std::array<uint8_t, 32> master_session_secret;
-        fill_session_key(crypto_entry, password, master_session_secret);
+        SessionSecret session_secret;
+        fill_session_key(crypto_entry, password, session_secret.v);
         if (auto* kyz = std::get_if<Kyznechik>(&crypto_entry.crypto_values.cipher))
             kyz->init();
 
@@ -724,7 +724,7 @@ inline void decrypt_something(CryptoEntry& crypto_entry) {
                 
                 SecureKey keys;
                 uint8_t scratch_salt[16];
-                derive_multifile_keys(master_session_secret.data(), scratch_salt, crypto_entry, /*mac_key=*/keys, header.salt);
+                derive_multifile_keys(session_secret.v.data(), scratch_salt, crypto_entry, /*mac_key=*/keys, header.salt);
                 
                 crypto_action.decrypt_file(
                     crypto_entry, benchmark, keys,

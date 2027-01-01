@@ -27,6 +27,13 @@ struct SecureKey {
     }
 };
 
+struct SessionSecret {
+    std::array<uint8_t, 32> v;
+    ~SessionSecret() {
+        sodium_memzero(v.data(), v.size());
+    }
+};
+
 void kyz_fingerprint(Kyznechik& kyz);
 void key_finger_print(std::array<std::array<uint8_t, 16ULL>, 10ULL>& ROUND_KEY);
 void derive_file_keys(const std::string& password, int iters,

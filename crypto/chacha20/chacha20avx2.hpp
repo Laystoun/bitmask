@@ -22,6 +22,15 @@ public:
     void quarter_core_avx2(uint32_t* output, uint32_t counter);
     void crypto(uint8_t* input, int len);
     void set_counter(uint32_t counter) { state[12] = counter; }
+
+    ~ChaCha20AVX() {
+        volatile uint8_t* k = reinterpret_cast<uint8_t*>(key_avx2);
+        for(int i=0;i<sizeof this->key_avx2;i++)
+            k[i]=0x00;
+        volatile uint8_t* s = reinterpret_cast<uint8_t*>(this->state.data());
+        for(int i=0;i<sizeof this->state;i++)
+            s[i]=0x00;
+    }
 };
 
 #endif

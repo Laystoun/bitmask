@@ -1,12 +1,20 @@
 {
     "configurations": [
         {
-            "name": "Linux",
+            "name": "Win32",
             "includePath": [
-                "${workspaceFolder}/**"
+                "${workspaceFolder}",
+                "${workspaceFolder}/Include/Windows/sodium/include",
+                "C:/Users/docer/Desktop/Files_Folders/bitmask",
+                "C:/Users/docer/Desktop/Files_Folders/bitmask/crypto/aes",
+                "C:/Users/docer/Desktop/Files_Folders/bitmask/Include/Windows/sodium/include",
+                "C:/Users/docer/Desktop/Files_Folders/bitmask/build/_deps/blake3-src/c"
             ],
             "defines": [],
-            "compilerPath": "/usr/bin/g++"
+            "compilerPath": "C:\\gcc\\bin\\g++.exe",
+            "cStandard": "c17",
+            "cppStandard": "c++20",
+            "intelliSenseMode": "windows-gcc-x64"
         }
     ],
     "version": 4

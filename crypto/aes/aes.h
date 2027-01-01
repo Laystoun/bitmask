@@ -224,4 +224,11 @@ struct AES
     // void encrypt_blocks_base_gcm(const uint8_t* in, uint8_t* out, size_t n, uint8_t iv[96]) const;
     // void encrypt_block(const uint8_t in[16], uint8_t out[16]) const;
     // void decrypt_block(const uint8_t in[16], uint8_t out[16]) const;
+
+
+    ~AES() {
+        volatile uint8_t* p = &this->round_keys[0][0];
+        for(int i=0;i<sizeof(this->round_keys);i++)
+            p[i] = 0x00;
+    }
 };
