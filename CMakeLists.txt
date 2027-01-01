@@ -24,6 +24,7 @@ add_executable(bitmask
     crypto/kuz/kyznechik_avx2.cpp
     crypto/chacha20/chacha20avx2.cpp
     crypto/chacha20/chacha20avx512.cpp
+    crypto/utils/name_hide.hpp
     crypto/aes/aes_avx2.cpp
     crypto/kuz/kyznechik.cpp
     crypto/kuz/kyz_cbc.cpp
