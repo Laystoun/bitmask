@@ -23,7 +23,7 @@ void ChaCha20AVX512::quarter_round(__m512i& a, __m512i& b, __m512i& c, __m512i& 
     c = _mm512_add_epi32(c, d); b = _mm512_xor_si512(b, c); b = _mm512_rol_epi32(b, 7);
 }
 
-void ChaCha20AVX512::quarter_core(uint32_t* out){
+void ChaCha20AVX512::quarter_core(uint32_t* out, uint32_t counter){
     __m512i s[16];
     #pragma GCC unroll 4
     for(int i=0;i<4;i++)
@@ -32,7 +32,7 @@ void ChaCha20AVX512::quarter_core(uint32_t* out){
     for(int i=0;i<8;i++)
         s[4+i]=this->key[i];
     __m512i s12 = _mm512_add_epi32(
-        _mm512_set1_epi32(state[12]),
+        _mm512_set1_epi32(counter),
         _mm512_setr_epi32(
             0, 1, 2, 3, 4, 5, 6, 7,
             8, 9, 10, 11, 12, 13, 14, 15
@@ -63,8 +63,6 @@ void ChaCha20AVX512::quarter_core(uint32_t* out){
 
     for (int i = 0; i < 16; i++)
         s[i] = _mm512_add_epi32(s[i], orig[i]);
-
-    state[12] += 16;
 
     auto transpose16x16 = [](__m512i s[16]) {
         __m512i u[16];
@@ -110,23 +108,29 @@ uint32_t ChaCha20AVX512::load32le(uint8_t key[4]) {
 }
 
 void ChaCha20AVX512::crypto(uint8_t* input, int len) {
-    alignas(64) uint32_t keystream[256];
+    const int chunks = len / 1024;
+    const uint32_t b_counter = this->state[12];
 
-    int i = 0;
-    for (; i + 1024 <= len; i += 1024) {
-        quarter_core(keystream);
-
+    #pragma omp parallel for schedule(static) if(chunks >= 256)
+    for (int c = 0; c < chunks; c++) {
+        alignas(64) uint32_t keystream[256];
+        quarter_core(keystream, b_counter + (uint32_t)c * 16);
+    
+        uint8_t* p = input + static_cast<size_t>(c) * 1024;
         for (int x = 0; x < 16; x++) {
             __m512i ks   = _mm512_load_si512(&keystream[x * 16]);
-            __m512i data = _mm512_loadu_si512(&input[i + x * 64]);
-            _mm512_storeu_si512(&input[i + x * 64], _mm512_xor_si512(data, ks));
+            __m512i data = _mm512_loadu_si512(p + x * 64);
+            _mm512_storeu_si512(p + x * 64, _mm512_xor_si512(data, ks));
         }
     }
-
+    this->state[12]=b_counter + (uint32_t)chunks * 16;
+    int i = chunks * 1024;
     if (i < len) {
-        quarter_core(keystream);
+        alignas(64) uint32_t keystream[256];
+        quarter_core(keystream, this->state[12]);
         const uint8_t* ks = reinterpret_cast<const uint8_t*>(keystream);
         for (int j = 0; i + j < len; j++)
             input[i + j] ^= ks[j];
+        this->state[12] += static_cast<uint32_t>((len - i + 63) / 64);
     }
 }
