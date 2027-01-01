@@ -13,6 +13,7 @@ void register_entries(CLI::App& app,CryptoEntry& crypto_entry, NetworkEntry& net
 
 void register_crypto_sub(CLI::App& app, CryptoEntry& entry) {
     app.add_flag("--verbose, -v", entry.crypto_flags.verbose, "details and benchbark");
+    app.add_flag("--hide-name, --hn", entry.crypto_flags.hide_name, "hide name files and folders");
     app.add_flag("--emergency", entry.crypto_flags.emergency, "emergency shutdown (later)");
     app.add_flag("--no-simd, --ns", entry.crypto_flags.no_simd, "disable simd-avx2 instruction");
     
