@@ -8,6 +8,9 @@
 // AES (Rijndael) designed by J. Daemen and V. Rijmen
 // Advanced Encryption Standard, FIPS 197
 
+// In functions that take a `size_t n` parameter,
+// you need to pass the size in blocks of data; for example: `buffer.size() / 16;`
+
 #pragma once
 
 #include <cstdint>

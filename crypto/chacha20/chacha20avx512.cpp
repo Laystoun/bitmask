@@ -1,3 +1,9 @@
+/*  Copyright (c) 2020-2026 Bitmask developers
+ *  Distributed under the GNU General Public License v3.0,
+ *  see the accompanying file COPYING or
+ *  https://www.gnu.org/licenses/gpl-3.0.html
+ */
+
 #include "chacha20avx512.hpp"
 
 void ChaCha20AVX512::init(uint8_t key[32], uint8_t nonce[3]) {

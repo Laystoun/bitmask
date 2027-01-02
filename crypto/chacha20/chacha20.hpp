@@ -1,3 +1,12 @@
+/*  Copyright (c) 2020-2026 Bitmask developers
+ *  Distributed under the GNU General Public License v3.0,
+ *  see the accompanying file COPYING or
+ *  https://www.gnu.org/licenses/gpl-3.0.html
+ */
+
+////////////
+// ChaCha20 scalar implementation written using macros
+
 #pragma once
 
 #include <cstdint>

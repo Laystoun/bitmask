@@ -1,11 +1,17 @@
 /*  Copyright (c) 2020-2026 Bitmask developers
- *  Distributed under the GNU General Public License v2.0,
+ *  Distributed under the GNU General Public License v3.0,
  *  see the accompanying file COPYING or
- *  https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
+ *  https://www.gnu.org/licenses/gpl-3.0.html
  */
 
 // Basic Implementation: https://datatracker.ietf.org/doc/html/rfc7539
 // ChaCha20 designed by D. Bernstein 
+
+// ChaCha20 using AVX2 instructions. The functions `rotl32`, `quarter_core_avx2`, and
+// `quarter_core_avx2` are implemented using AVX2 instructions. The latter accepts a counter
+// from outside the function to avoid data races and increments the counter separately for each chunk.
+// The basic encryption function: ChaCha20AVX::crypto(uint8_t* input, int len)
+// The result is written to uint8_t* input
 
 #include "chacha20avx2.hpp"
 #include <immintrin.h>
@@ -104,8 +110,6 @@ void ChaCha20AVX::quarter_core_avx2(uint32_t* keyStream, uint32_t counter) {
     s10 = _mm256_add_epi32(s10, orig10); s11 = _mm256_add_epi32(s11, orig11);
     s12 = _mm256_add_epi32(s12, orig12); s13 = _mm256_add_epi32(s13, orig13);
     s14 = _mm256_add_epi32(s14, orig14); s15 = _mm256_add_epi32(s15, orig15);
-
-    state[12] += 8;
 
     auto transpose4x8 = [](__m256i& a, __m256i& b, __m256i& c, __m256i& d) {
         __m256i t0 = _mm256_unpacklo_epi32(a, b);

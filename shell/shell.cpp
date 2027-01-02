@@ -1,3 +1,9 @@
+/*  Copyright (c) 2020-2026 Bitmask developers
+ *  Distributed under the GNU General Public License v3.0,
+ *  see the accompanying file COPYING or
+ *  https://www.gnu.org/licenses/gpl-3.0.html
+ */
+
 #include "shell.h"
 #include "Include/CLI11.hpp"
 #include "crypto/utils/algo_info.hpp"

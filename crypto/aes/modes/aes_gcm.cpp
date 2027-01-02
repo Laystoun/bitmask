@@ -9,13 +9,47 @@
 #define MIN(x, y) ((x) < (y) ? (x) : (y))
 
 void gcm_init(const AES& aes, const uint8_t iv[12], uint8_t H[16], uint8_t J0[16]) {
-    std::array<uint8_t, 16> zeros;
-    aes.encrypt_block_base(zeros.data(), zeros.data());    
+    std::array<uint8_t, 16> zeros {};
+    aes.encrypt_block_base(zeros.data(), zeros.data());
+    std::memcpy(H, zeros.data(), 16);
     std::memcpy(J0, iv, 12);
+    J0[12] = 0x00;
     J0[13] = 0x00;
     J0[14] = 0x00;
-    J0[15] = 0x00;
-    J0[16] = 0x01;
+    J0[15] = 0x01;
+}
+
+__uint128_t clmul(uint64_t a, uint64_t b) {
+    const uint64_t M = 0x1084210842108421ULL;
+    const __uint128_t W = (__uint128_t)M | ((__uint128_t)M << 65);
+    __uint128_t r = 0;
+    for (int k = 0; k < 5; k++) {
+        __uint128_t z = 0;
+        for (int i = 0; i < 5; i++)
+            z ^= (__uint128_t)(a & (M << i)) * (b & (M << ((k - i + 5) % 5)));
+        r |= z & (W << k);
+    }
+    return r;
+}
+
+__uint128_t load(const uint8_t p[16]) {
+    uint64_t hi, lo;
+    std::memcpy(&hi, p, 8);
+    std::memcpy(&lo, p + 8, 8);
+    hi = __builtin_bswap64(hi);
+    lo = __builtin_bswap64(lo);
+    return ((__uint128_t)hi << 64) | lo;
+}
+
+void store(__uint128_t x, uint8_t p[16]) {
+    uint64_t hi = __builtin_bswap64((uint64_t)x >> 64);
+    uint64_t lo = __builtin_bswap64((uint64_t)x);
+    std::memcpy(p, &hi, 8);
+    std::memcpy(p, &lo, 8);
+}
+
+__uint128_t gf_mul(__uint128_t a, __uint128_t b) {
+
 }
 
 void inc32(uint8_t counter[16]) {

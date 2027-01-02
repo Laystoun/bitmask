@@ -1,9 +1,8 @@
 /*  Copyright (c) 2020-2026 Bitmask developers
- *  Distributed under the GNU General Public License v2.0,
+ *  Distributed under the GNU General Public License v3.0,
  *  see the accompanying file COPYING or
- *  https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
+ *  https://www.gnu.org/licenses/gpl-3.0.html
  */
-
 
 ////////////////
 // Interaction with the encryption module
@@ -13,18 +12,18 @@
 
 #pragma once
 
+#include <filesystem>
+#include <functional>
+#include <stdexcept>
+#include <sodium.h>
+#include <variant>
+#include <fstream>
+#include <cstring>
+#include <memory>
+#include <string>
+#include <vector>
 #include <array>
 #include <ios>
-#include <memory>
-#include <stdexcept>
-#include <string>
-#include <variant>
-#include <vector>
-#include <fstream>
-#include <sodium.h>
-#include <functional>
-#include <filesystem>
-#include <cstring>
 
 #include "crypto/chacha20/chacha20avx512.hpp"
 #include "crypto/utils/cpu/cpu_features.hpp"

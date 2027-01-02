@@ -1,3 +1,18 @@
+/*  Copyright (c) 2020-2026 Bitmask developers
+ *  Distributed under the GNU General Public License v2.0,
+ *  see the accompanying file COPYING or
+ *  https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
+ */
+
+////////////////////////
+// A module for parallelizing AES block computations evenly across all processor threads.
+// A single uniform data chunk of 0x600 (1536b) is used, which is evenly divided among
+// each processor thread. `aes_parallel` takes the calling object as its last parameter,
+// which is assumed to be the implementation of the encryption algorithm. Externally,
+// the program determines which algorithm to call—the scalar implementation, AVX2, or
+// AVX512—depending on the processor’s capabilities.
+////////////////////////
+
 #pragma once
 
 #include "aes.h"

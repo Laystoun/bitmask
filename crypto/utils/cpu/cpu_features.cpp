@@ -1,3 +1,9 @@
+/*  Copyright (c) 2020-2026 Bitmask developers
+ *  Distributed under the GNU General Public License v3.0,
+ *  see the accompanying file COPYING or
+ *  https://www.gnu.org/licenses/gpl-3.0.html
+ */
+
 #include "cpu_features.hpp"
 
 #if defined(_MSC_VER) && (defined(_M_X64) || defined(_M_IX86))
